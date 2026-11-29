@@ -301,6 +301,90 @@ es un sustituto equivalente y no una aproximación.
 
 ---
 
+## D-12 — yfinance falla devolviendo vacío, no lanzando error
+
+**Fecha**: 2026-11-29. Verificado empíricamente desde el entorno de desarrollo.
+
+### Lo observado
+
+Una primera llamada a `yf.download("NVDA", start="2024-05-20",
+end="2024-06-20", auto_adjust=False)` devolvió **21 filas correctas**, y
+confirmó D-05: las columnas incluyen `Adj Close` y `Close` con
+`auto_adjust=False`, y `Adj Close` desaparece con `auto_adjust=True`.
+
+Minutos después, **la llamada idéntica devolvió 0 filas**, con este mensaje:
+
+```
+$NVDA: possibly delisted; no price data found
+1 Failed download: ['NVDA']
+```
+
+No se lanzó ninguna excepción: la función devolvió un DataFrame vacío con las
+columnas correctas. Se comprobó que no era por el parámetro `actions`: la
+llamada original, sin él, falla igual. Es una limitación de acceso de Yahoo
+desde este entorno.
+
+Por separado, `yf.Ticker("NVDA").splits` **agotó el tiempo de espera y devolvió
+una serie vacía**, también sin excepción. Usa un endpoint distinto al de
+precios.
+
+### Por qué es un hallazgo crítico y no una anécdota
+
+yfinance **no distingue "no hay datos" de "no pude obtener los datos"**, y
+además se autodiagnostica mal: afirma que NVIDIA podría estar excluida de
+cotización cuando cotiza con normalidad.
+
+El caso peligroso es el de las divisiones. Una serie de divisiones vacía es
+indistinguible de "esta empresa nunca dividió sus acciones". Si
+`splits.py` recibe ese vacío, concluye que no hay nada que corregir y
+**reintroduce el error de factor diez que FR-024 existe precisamente para
+evitar**. Y no fallaría nada: el panel se generaría completo, con la DD y la PD
+de esa empresa silenciosamente mal.
+
+### Decisiones que se derivan
+
+1. **Un resultado vacío o anómalamente corto es un fallo de fuente, no una
+   ausencia de datos.** `precios.py` DEBE lanzar `FuenteInaccesible` ante un
+   resultado vacío, y nunca devolverlo como válido.
+2. **Comprobación de verosimilitud obligatoria y POR EMPRESA**: comparar las
+   filas obtenidas de **cada** empresa con los días de cotización esperados de
+   la ventana (≈252 por año). Una cobertura muy inferior a lo esperado es un
+   fallo de fuente y debe abortar, no marcarse como empresa con poca historia.
+
+   **Comprobar el resultado global no sirve de nada**, y se verificó al generar
+   los fixtures: en una descarga de dos empresas, una devolvió datos y la otra
+   nada, y `DataFrame.empty` dio `False` porque la primera bastaba para que la
+   tabla no estuviera vacía. Trasladado a las 30 empresas: 29 llegan bien, una
+   vuelve vacía, el panel se genera y la DD de esa empresa es basura sin que
+   nada avise. Es exactamente el modo de fallo contra el que se diseñó esta
+   fase.
+3. **Las divisiones se obtienen del mismo endpoint que los precios**, mediante
+   `actions=True` en `download`, y no con `Ticker().splits`, que depende de un
+   endpoint distinto y menos fiable. Esto **no se pudo verificar** desde este
+   entorno por la limitación de acceso: queda como tarea de validación en la
+   máquina del autor.
+4. **Red de seguridad independiente de la fuente**: detectar en la serie de
+   precios cualquier salto entre días consecutivos superior al 40 % que no
+   tenga una división asociada, y reportarlo. Es la única defensa que no
+   depende de que la fuente nos diga la verdad sobre las divisiones.
+5. **Una sola llamada para las 30 empresas** en lugar de 30 llamadas, para
+   reducir la probabilidad de que Yahoo limite el acceso.
+
+### Detalle de implementación verificado
+
+Las columnas de `download` llegan como **índice de dos niveles**
+(`('Adj Close', 'NVDA')`) **incluso con un solo ticker**. `precios.py` debe
+contemplarlo explícitamente en lugar de asumir columnas planas.
+
+### Secuela operativa
+
+Igual que con FRED (D-08), **la descarga real de precios se ejecuta en la
+máquina del autor**. El código y sus pruebas se escriben con fixtures y no
+dependen de la red (D-10), pero los fixtures de precios y divisiones tienen que
+generarse desde la máquina del autor, porque deben salir de respuestas reales.
+
+---
+
 ## D-09 — Almacenamiento y reproducibilidad
 
 **Decisión**: datos crudos tal como llegan de la fuente, datos procesados en
