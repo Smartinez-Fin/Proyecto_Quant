@@ -148,7 +148,7 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
   Incluye una **prueba de integración marcada `red`** contra la API real: las
   pruebas con transporte falso podrían pasar todas con la URL mal construida.
   Verificada: resuelve NVDA al CIK `0001045810` y descarga hechos reales
-- [ ] T013 [P] [US1] Crear `src/precios.py` con `descargar_precios`: yfinance
+- [x] T013 [P] [US1] Crear `src/precios.py` con `descargar_precios`: yfinance
   con `auto_adjust=False` **explícito**, **sesión de `requests`** por defecto
   (el transporte `curl_cffi` de yfinance 1.8 falla en algunos entornos y lo
   hace devolviendo vacío, D-12), divisiones por `actions=True` en la misma
@@ -163,7 +163,9 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
   al 40 % sin división asociada. Campos
   restringidos: `data-model.md` → `Observación de precio.cierre`,
   `.cierre_ajustado` (ambos mayores que cero), y `División de acciones.factor`
-- [ ] T014 [P] [US1] Crear `tests/test_precios.py`: se obtienen las dos series
+  — **hecho.** Devuelve una tupla con nombre `ResultadoPrecios` en lugar de un
+  par, para entregar también los avisos sin guardarlos en estado global
+- [x] T014 [P] [US1] Crear `tests/test_precios.py` (17 pruebas): se obtienen las dos series
   y son distintas en una empresa con dividendos; no se rellenan los días sin
   cotización; se eliminan los duplicados de `(fecha, ticker)` devolviendo el
   recuento; **un DataFrame vacío lanza `FuenteInaccesible` y no devuelve una
@@ -171,7 +173,7 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
   el error, nombrándola**; una cobertura muy inferior a la esperada también; y
   un salto del 90 % sin división asociada se reporta. Cubre el caso límite
   **9 (dato duplicado para la misma fecha)**
-- [ ] T015 [P] [US1] Crear `src/tasas.py` con
+- [x] T015 [P] [US1] Crear `src/tasas.py` con
   `descargar_tasa_libre_riesgo`, **única función que conoce la fuente de la
   tasa**. Formato real verificado en D-11 de research.md: columnas
   `observation_date,DGS1`, fechas ISO, valores en porcentaje y **días sin
@@ -180,7 +182,7 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
   el arrastre pueda cubrir el primer día de la ventana. Campos restringidos:
   `data-model.md` → `Observación de tasa libre de riesgo.r_anual` (decimal,
   nunca porcentaje) y `.arrastrada`
-- [ ] T016 [P] [US1] Crear `tests/test_tasas.py`: el parseo lee la columna
+- [x] T016 [P] [US1] Crear `tests/test_tasas.py` (17 pruebas): el parseo lee la columna
   `observation_date` y convierte `4.61` en `0.0461`; una **cadena vacía** se
   trata como ausencia y no como cero; el arrastre cubre los días de bolsa
   abierta y bonos cerrados, con las fechas reales **2025-10-13 y 2024-11-11**

@@ -91,10 +91,23 @@ class ClienteSEC:
 ## `src/precios.py`
 
 ```python
+class ResultadoPrecios(NamedTuple):
+    precios: DataFrame
+    divisiones: DataFrame
+    avisos: list[str]
+
 def descargar_precios(tickers: list[str], inicio: date, fin: date,
                       sesion: Session | None = None,
-                      descargar: Callable | None = None) -> tuple[DataFrame, DataFrame]
+                      descargar: Callable | None = None) -> ResultadoPrecios
+
+def saltos_sin_division(precios: DataFrame, divisiones: DataFrame,
+                        umbral: float = 0.4) -> DataFrame
 ```
+
+> Devuelve una tupla con nombre y no un par, para poder entregar también los
+> avisos (duplicados eliminados, por ejemplo) en lugar de guardarlos en un
+> estado global. Así nada queda descartado en silencio y el informe de
+> cobertura puede incluirlos (FR-015).
 
 **Contrato**
 
@@ -138,10 +151,16 @@ mal diciendo que el ticker podría estar excluido de cotización:
   dividido sus acciones. Si los precios se obtuvieron pero las divisiones no,
   es un fallo y se trata como tal: de lo contrario se reintroduce el error de
   factor diez que FR-024 existe para evitar.
-- **Red de seguridad independiente de la fuente**: todo salto entre días
-  consecutivos superior al 40 % sin una división asociada se reporta. Es la
-  única comprobación que no depende de que la fuente diga la verdad sobre las
-  divisiones.
+- `saltos_sin_division` reporta las variaciones de precio superiores al 40 %
+  entre días consecutivos, señalando si coinciden con una división. Sirve de
+  alarma de calidad de datos: la serie llega ya ajustada por divisiones, así
+  que un salto **en** la fecha de una división indica que la serie no se
+  ajustó.
+
+  > **La defensa real contra una división omitida está en
+  > `splits.saltos_sospechosos`**, que mira el conteo de acciones. Si la fuente
+  > omitiera una división pero ajustara los precios, aquí no se vería nada.
+  > Conviene no confiar en esta comprobación más de lo que merece.
 
 ---
 
