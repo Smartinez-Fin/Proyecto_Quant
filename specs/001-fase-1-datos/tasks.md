@@ -198,15 +198,29 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
   pruebas, e invertir la selección de la reexpresión hace fallar exactamente
   las 2 que la cubren. El caso de FR-006 con valor corregido usa un fixture
   derivado, identificado como tal en el propio test
-- [ ] T019 [US1] Crear `src/splits.py` con `factor_acumulado` y
+- [x] T019 [US1] Crear `src/splits.py` con `factor_acumulado` y
   `ajustar_acciones`: producto de los factores de las divisiones **posteriores a
   `end`** (no a `filed`), y conteo de acciones expresado en la base de la serie
-  de precios, con la columna `factor_split` para poder auditarlo
-- [ ] T020 [US1] Crear `tests/test_splits.py`: sin divisiones posteriores el
-  factor es `1.0`; se usa `end` y no `filed` como fecha de corte; y el **caso
-  real de NVIDIA** (2.460 millones declarados en mayo de 2024 frente a 24.530 en
-  agosto) queda corregido sin salto en el patrimonio. Cubre el caso límite
-  **10 (división de acciones)** (SC-008, quickstart escenario 3)
+  de precios, con la columna `factor_split` para poder auditarlo.
+  Se añadió `saltos_sospechosos` como **red de seguridad independiente de la
+  fuente**: detecta variaciones de conteo superiores al 50 % entre periodos
+  consecutivos, que es lo que delataría una división omitida o aplicada dos
+  veces. No depende de que la tabla de divisiones sea correcta, que es
+  precisamente el riesgo de D-12. Devuelve las filas en lugar de abortar,
+  porque decidir si se descarta una empresa es del analista (FR-016)
+- [x] T020 [US1] Crear `tests/test_splits.py` (19 pruebas): sin divisiones
+  posteriores el factor es `1.0`; las divisiones se multiplican; una división
+  inversa se corrige con la misma fórmula; el límite de la fecha exacta está
+  decidido y probado; se usa `end` y no `filed` como fecha de corte; y el
+  **caso real de NVIDIA** (2.460 millones declarados en mayo de 2024 frente a
+  24.530 en agosto) queda continuo tras el ajuste. Incluye una prueba de
+  **magnitud del patrimonio**: con el ajuste salen 2,3 billones de dólares, que
+  es la capitalización real, y sin él 233.000 millones, una cifra plausible y
+  por tanto peligrosa. Cubre el caso límite **10 (división de acciones)**
+  (SC-008, quickstart escenario 3).
+  **Verificado por mutación**: fingir que nunca hay divisiones hace fallar 8
+  pruebas, y mover el límite de la fecha un día hace fallar exactamente la que
+  lo cubre
 
 ### Ensamblado y CLI
 
