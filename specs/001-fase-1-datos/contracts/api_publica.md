@@ -92,6 +92,7 @@ class ClienteSEC:
 
 ```python
 def descargar_precios(tickers: list[str], inicio: date, fin: date,
+                      sesion: Session | None = None,
                       descargar: Callable | None = None) -> tuple[DataFrame, DataFrame]
 ```
 
@@ -106,6 +107,10 @@ def descargar_precios(tickers: list[str], inicio: date, fin: date,
   un solo ticker (D-12).
 - Obtiene las divisiones con **`actions=True` en la misma llamada**, y no con
   `Ticker().splits`, que depende de un endpoint distinto y menos fiable (D-12).
+- Pasa a yfinance una **sesión de `requests`** por defecto. El transporte
+  propio de yfinance 1.8 (`curl_cffi`) agota el tiempo de espera en algunos
+  entornos aunque Yahoo responda con normalidad, y falla devolviendo vacío
+  (D-12). El parámetro `sesion` permite sustituirlo si hiciera falta.
 - Descarga **las 30 empresas en una sola llamada**, no una por empresa, para
   reducir la probabilidad de que la fuente limite el acceso.
 - No rellena días sin cotización (FR-012).

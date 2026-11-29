@@ -321,8 +321,34 @@ $NVDA: possibly delisted; no price data found
 
 No se lanzó ninguna excepción: la función devolvió un DataFrame vacío con las
 columnas correctas. Se comprobó que no era por el parámetro `actions`: la
-llamada original, sin él, falla igual. Es una limitación de acceso de Yahoo
-desde este entorno.
+llamada original, sin él, falla igual.
+
+### La causa real: el transporte HTTP de yfinance, no el acceso a Yahoo
+
+El primer diagnóstico —una limitación de acceso de Yahoo— **era equivocado**, y
+conviene dejar constancia porque el error de diagnóstico es instructivo. Una
+petición directa a la API de gráficos de Yahoo desde el mismo entorno devuelve
+**HTTP 200** con normalidad.
+
+La causa es que **yfinance 1.8 usa `curl_cffi` como transporte por defecto**, y
+en este entorno agota el tiempo de espera (`curl: (28) Connection timed out`)
+mientras `requests` funciona sin problema. La solución es pasarle una sesión de
+requests:
+
+```python
+sesion = requests.Session()
+sesion.headers.update({"User-Agent": "Mozilla/5.0"})
+yf.download(..., session=sesion)
+```
+
+Verificado: con esa sesión, la misma llamada que fallaba devuelve **27 filas**
+con todas las columnas, incluidas `Stock Splits` y `Dividends`.
+
+**Lección sobre el mensaje de error**: yfinance informó *"possibly delisted; no
+price data found"* cuando el problema era su propio transporte. Un mensaje de
+error que afirma una causa falsa es peor que uno genérico, porque dirige la
+investigación en la dirección equivocada. Es un argumento más a favor de que
+nuestros propios errores nombren lo que de verdad saben (ver `errores.py`).
 
 Por separado, `yf.Ticker("NVDA").splits` **agotó el tiempo de espera y devolvió
 una serie vacía**, también sin excepción. Usa un endpoint distinto al de
@@ -360,9 +386,14 @@ de esa empresa silenciosamente mal.
    fase.
 3. **Las divisiones se obtienen del mismo endpoint que los precios**, mediante
    `actions=True` en `download`, y no con `Ticker().splits`, que depende de un
-   endpoint distinto y menos fiable. Esto **no se pudo verificar** desde este
-   entorno por la limitación de acceso: queda como tarea de validación en la
-   máquina del autor.
+   endpoint distinto y menos fiable. **Verificado**: la columna `Stock Splits`
+   llega en la misma respuesta, y para NVIDIA registra el factor `10.0` con
+   fecha `2024-06-10`. La API de gráficos lo confirma en crudo:
+   `{"numerator": 10.0, "denominator": 1.0, "splitRatio": "10:1"}`.
+6. **El transporte HTTP se pasa como parámetro**: `descargar_precios` acepta
+   una sesión, porque el transporte por defecto de yfinance 1.8 falla en
+   algunos entornos (ver más arriba). El valor por defecto es una sesión de
+   `requests`, que es el único transporte verificado en los dos entornos.
 4. **Red de seguridad independiente de la fuente**: detectar en la serie de
    precios cualquier salto entre días consecutivos superior al 40 % que no
    tenga una división asociada, y reportarlo. Es la única defensa que no
@@ -378,10 +409,13 @@ contemplarlo explícitamente en lugar de asumir columnas planas.
 
 ### Secuela operativa
 
-Igual que con FRED (D-08), **la descarga real de precios se ejecuta en la
-máquina del autor**. El código y sus pruebas se escriben con fixtures y no
-dependen de la red (D-10), pero los fixtures de precios y divisiones tienen que
-generarse desde la máquina del autor, porque deben salir de respuestas reales.
+Resuelta: con la sesión de requests, los precios se descargan con normalidad
+desde ambos entornos, y **los cinco fixtures de datos reales quedaron
+generados**, incluidos `precios.csv` (54 filas, 27 por empresa) y
+`divisiones.csv` (el 10:1 de NVIDIA del 2024-06-10).
+
+A diferencia de FRED (D-08), que sigue inaccesible desde el entorno asistido,
+aquí no queda ninguna dependencia operativa pendiente.
 
 ---
 

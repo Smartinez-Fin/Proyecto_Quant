@@ -53,13 +53,14 @@ de fuentes.
   `>=0.2.50` a `==1.8.0`), porque el valor por defecto de `auto_adjust` cambió
   entre versiones y con él el significado de la columna `Close` (D-05)
 - [x] T005 [P] Crear `tests/fixtures/generar_fixtures.py` y los fixtures de
-  datos reales (D-10). **Tres de cuatro generados**: `sec_acciones_nvda.json`
-  (15 hechos, razón de 10,0× por el split), `sec_deuda_largo_nvda.json` (29
-  hechos, 4 periodos publicados 5 veces cada uno) y `tasa_dgs1.csv` (75 filas
-  con 5 días sin tasa, incluidos Columbus Day y Veterans Day).
-  **Pendiente**: `precios.csv` y `divisiones.csv`, bloqueados por la limitación
-  de acceso de Yahoo desde el entorno asistido (D-12). Se obtienen ejecutando
-  `python tests/fixtures/generar_fixtures.py` en la máquina del autor.
+  datos reales (D-10). **Los cinco generados**:
+  - `sec_acciones_nvda.json`: 15 hechos, razón de 10,0× por el split.
+  - `sec_deuda_largo_nvda.json`: 29 hechos, 4 periodos publicados 5 veces.
+  - `tasa_dgs1.csv`: 75 filas con 5 días sin tasa, incluidos Columbus Day y
+    Veterans Day.
+  - `precios.csv`: 54 filas, 27 por empresa, con las dos series separadas
+    (KO cierra a 62,57 y ajustado a 58,31).
+  - `divisiones.csv`: el 10:1 real de NVIDIA del 2024-06-10.
 
   > **Limitación del fixture de reexpresiones**: en los datos reales de NVIDIA
   > el valor **no cambia** entre publicaciones del mismo periodo, solo la fecha
@@ -133,8 +134,10 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
   con ceros a 10 dígitos. Cubre los casos límite **3 (cambio de identificador)**
   y **8 (fuente que rechaza las peticiones)**
 - [ ] T013 [P] [US1] Crear `src/precios.py` con `descargar_precios`: yfinance
-  con `auto_adjust=False` **explícito**, divisiones por `actions=True` en la
-  misma llamada, las 30 empresas en una sola petición, y columnas tratadas como
+  con `auto_adjust=False` **explícito**, **sesión de `requests`** por defecto
+  (el transporte `curl_cffi` de yfinance 1.8 falla en algunos entornos y lo
+  hace devolviendo vacío, D-12), divisiones por `actions=True` en la misma
+  llamada, las 30 empresas en una sola petición, y columnas tratadas como
   índice de dos niveles. **Modo de fallo de D-12**: la verosimilitud se
   comprueba **empresa por empresa** y no sobre el resultado global, porque 29
   empresas correctas bastan para que la tabla no esté vacía aunque una falle;

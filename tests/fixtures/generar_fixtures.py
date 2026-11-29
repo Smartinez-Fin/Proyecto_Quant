@@ -168,6 +168,12 @@ def fixture_precios(destino_precios: Path, destino_divisiones: Path) -> int:
     import pandas as pd
     import yfinance as yf
 
+    # yfinance 1.8 usa `curl_cffi` por defecto, cuyo transporte agota el tiempo
+    # de espera en algunos entornos aunque Yahoo responda con normalidad a
+    # `requests`. Pasar una sesión de requests lo resuelve (D-12).
+    sesion = requests.Session()
+    sesion.headers.update({"User-Agent": "Mozilla/5.0"})
+
     tickers = [TICKER_SPLIT, TICKER_DIVIDENDOS]
     datos = yf.download(
         tickers,
@@ -176,6 +182,7 @@ def fixture_precios(destino_precios: Path, destino_divisiones: Path) -> int:
         auto_adjust=False,
         actions=True,
         progress=False,
+        session=sesion,
     )
 
     if datos.empty:
