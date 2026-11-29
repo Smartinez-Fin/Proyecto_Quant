@@ -177,16 +177,27 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
 
 ### Lógica delicada (funciones puras, sin red)
 
-- [ ] T017 [US1] Crear `src/vigencia.py` con `valor_vigente` y `serie_vigente`:
+- [x] T017 [US1] Crear `src/vigencia.py` con `valor_vigente` y `serie_vigente`:
   descartar todo hecho con `filed` posterior a la fecha, de cada `end` tomar el
   `filed` más reciente conocido, y devolver el `end` más reciente; `None` si no
   hay nada publicado, **sin extrapolar hacia atrás**. Campo restringido:
-  `data-model.md` → `Observación contable.filed`
-- [ ] T018 [US1] Crear `tests/test_vigencia.py`: un hecho con `filed`
-  posterior se ignora; se arrastra el último publicado; el mismo `end`
-  publicado dos veces usa el valor conocido en la fecha y no el corregido
-  después; antes de toda publicación devuelve `None`. Cubre el caso límite
-  **5 (reexpresiones contables)** (quickstart escenario 2)
+  `data-model.md` → `Observación contable.filed`.
+  Se añadió también `src/modelos.py` con el tipo `Hecho` y la lectura del JSON
+  de la SEC, para que la lógica temporal no arrastre el código de red; y un
+  **desempate determinista por `accn`**, sin el cual el resultado dependería
+  del orden de llegada de los datos y los tests serían inestables
+- [x] T018 [US1] Crear `tests/test_vigencia.py` (13 pruebas) y
+  `tests/test_modelos.py` (7): un hecho con `filed` posterior se ignora; se
+  arrastra el último publicado; el mismo `end` publicado dos veces usa el valor
+  conocido en la fecha y no el corregido después; un comparativo antiguo
+  republicado hoy no desplaza al periodo nuevo; antes de toda publicación
+  devuelve `None`. Incluye un **barrido diario de cuatro años sobre los datos
+  reales de NVIDIA** que comprueba el invariante del principio I. Cubre el caso
+  límite **5 (reexpresiones contables)** (quickstart escenario 2).
+  **Verificado por mutación**: romper el filtro de `filed` hace fallar 8
+  pruebas, e invertir la selección de la reexpresión hace fallar exactamente
+  las 2 que la cubren. El caso de FR-006 con valor corregido usa un fixture
+  derivado, identificado como tal en el propio test
 - [ ] T019 [US1] Crear `src/splits.py` con `factor_acumulado` y
   `ajustar_acciones`: producto de los factores de las divisiones **posteriores a
   `end`** (no a `filed`), y conteo de acciones expresado en la base de la serie
