@@ -1,0 +1,415 @@
+"""Pruebas del cliente de la SEC (`src/sec.py`).
+
+Ninguna toca la red: el transporte se inyecta como funcion y el reloj del
+limitador tambien, de modo que la suite es rapida y determinista (D-10).
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from src import config
+from src.errores import (
+    ConfiguracionInvalida,
+    DatoNoDisponible,
+    FuenteInaccesible,
+)
+from src.sec import ClienteSEC, Limitador, crear_cliente
+
+FIXTURES = Path(__file__).parent / "fixtures"
+UA = "Pruebas pruebas@ejemplo.com"
+
+
+# ---------------------------------------------------------------------------
+# Utilidades de prueba
+# ---------------------------------------------------------------------------
+
+
+def respuesta_sec(
+    tag: str, hechos: list[dict], taxonomia: str = "us-gaap", unidad: str = "USD"
+) -> bytes:
+    """Construye una respuesta de `companyconcept` con la forma real."""
+    return json.dumps(
+        {
+            "cik": 1045810,
+            "taxonomy": taxonomia,
+            "tag": tag,
+            "label": tag,
+            "units": {unidad: hechos},
+        }
+    ).encode("utf-8")
+
+
+def transporte(respuestas: dict[str, tuple[int, bytes]], registro: list[str]):
+    """Transporte falso: casa por fragmento de URL y registra las llamadas.
+
+    Lo que no este en el diccionario devuelve 404, que es justo lo que hace la
+    SEC con una etiqueta que la empresa no reporta.
+    """
+
+    def descargar(url: str, user_agent: str) -> tuple[int, bytes]:
+        registro.append(url)
+        for fragmento, respuesta in respuestas.items():
+            if fragmento in url:
+                return respuesta
+        return 404, b""
+
+    return descargar
+
+
+def cliente(respuestas: dict, registro: list[str], **kwargs) -> ClienteSEC:
+    """Cliente con transporte falso y sin esperas reales."""
+    return crear_cliente(
+        UA,
+        descargar=transporte(respuestas, registro),
+        esperar=lambda _: None,
+        **kwargs,
+    )
+
+
+# ---------------------------------------------------------------------------
+# El limitador
+# ---------------------------------------------------------------------------
+
+
+def test_el_limitador_espera_entre_peticiones_consecutivas() -> None:
+    """Con 8 peticiones por segundo, el intervalo minimo es 0,125 s."""
+    esperas: list[float] = []
+    limitador = Limitador(
+        peticiones_por_segundo=8.0,
+        reloj=lambda: 100.0,  # reloj detenido: nunca pasa el tiempo
+        esperar=esperas.append,
+    )
+
+    primera = limitador.esperar_turno()
+    segunda = limitador.esperar_turno()
+
+    assert primera == 0.0, "la primera peticion no tiene que esperar"
+    assert segunda == pytest.approx(0.125)
+    assert esperas == [pytest.approx(0.125)]
+
+
+def test_el_limitador_no_espera_si_ya_paso_el_intervalo() -> None:
+    """Si el trabajo entre peticiones ya consumio el intervalo, no se espera."""
+    tiempos = iter([100.0, 100.5, 101.0])
+    esperas: list[float] = []
+    limitador = Limitador(
+        peticiones_por_segundo=8.0,
+        reloj=lambda: next(tiempos),
+        esperar=esperas.append,
+    )
+
+    limitador.esperar_turno()
+    assert limitador.esperar_turno() == 0.0
+    assert esperas == []
+
+
+def test_el_limitador_rechaza_un_ritmo_no_positivo() -> None:
+    """Un ritmo de cero dividiria por cero al calcular el intervalo."""
+    with pytest.raises(ConfiguracionInvalida):
+        Limitador(peticiones_por_segundo=0.0)
+
+
+def test_el_cliente_respeta_el_limite_en_cada_peticion() -> None:
+    """El limitador se aplica a todas las peticiones, no solo a la primera."""
+    cuerpo = respuesta_sec(
+        "DebtCurrent",
+        [{"end": "2024-01-28", "filed": "2024-02-21", "val": 1, "accn": "a"}],
+    )
+    esperas: list[float] = []
+    registro: list[str] = []
+    cli = crear_cliente(
+        UA,
+        peticiones_por_segundo=8.0,
+        descargar=transporte({"DebtCurrent": (200, cuerpo)}, registro),
+        esperar=esperas.append,
+    )
+    # El reloj real avanza microsegundos entre llamadas, asi que el limitador
+    # tendra que esperar en la segunda.
+    cli.obtener_hechos("0001045810", "deuda_corto")
+    cli.obtener_hechos("0001045810", "deuda_corto")
+
+    assert len(registro) == 2
+    assert esperas, "la segunda peticion inmediata debe haber esperado"
+
+
+# ---------------------------------------------------------------------------
+# Identificadores
+# ---------------------------------------------------------------------------
+
+
+def test_resolver_cik_rellena_con_ceros() -> None:
+    """La API exige 10 digitos; sin los ceros, todas las llamadas fallan."""
+    mapa = json.dumps(
+        {"0": {"cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc."}}
+    ).encode()
+    registro: list[str] = []
+    cli = cliente({"company_tickers": (200, mapa)}, registro)
+
+    assert cli.resolver_cik("AAPL") == "0000320193"
+    assert len(cli.resolver_cik("aapl")) == 10
+
+
+def test_el_mapa_de_identificadores_se_descarga_una_sola_vez() -> None:
+    """Descargarlo por empresa serian 30 peticiones en lugar de una."""
+    mapa = json.dumps(
+        {"0": {"cik_str": 320193, "ticker": "AAPL", "title": "Apple"}}
+    ).encode()
+    registro: list[str] = []
+    cli = cliente({"company_tickers": (200, mapa)}, registro)
+
+    cli.resolver_cik("AAPL")
+    cli.resolver_cik("AAPL")
+
+    assert len(registro) == 1
+
+
+def test_un_ticker_desconocido_se_reporta() -> None:
+    """Caso limite 3: una empresa que cambio de ticker, o una errata.
+
+    Devolver un CIK vacio arruinaria los datos de esa empresa sin avisar.
+    """
+    mapa = json.dumps(
+        {"0": {"cik_str": 320193, "ticker": "AAPL", "title": "Apple"}}
+    ).encode()
+    registro: list[str] = []
+    cli = cliente({"company_tickers": (200, mapa)}, registro)
+
+    with pytest.raises(DatoNoDisponible, match="no aparece en el mapa"):
+        cli.resolver_cik("FBOOK")
+
+
+# ---------------------------------------------------------------------------
+# La cadena de etiquetas
+# ---------------------------------------------------------------------------
+
+
+def test_usa_la_primera_etiqueta_de_la_cadena() -> None:
+    """Si la etiqueta principal responde, no se piden las de respaldo."""
+    cuerpo = respuesta_sec(
+        "DebtCurrent",
+        [{"end": "2024-01-28", "filed": "2024-02-21", "val": 999, "accn": "a"}],
+    )
+    registro: list[str] = []
+    cli = cliente({"DebtCurrent": (200, cuerpo)}, registro)
+
+    hechos = cli.obtener_hechos("0001045810", "deuda_corto")
+
+    assert len(hechos) == 1
+    assert hechos[0].valor == 999.0
+    assert hechos[0].etiqueta == "us-gaap:DebtCurrent"
+    assert len(registro) == 1, "no deberia pedir los respaldos"
+
+
+def test_un_404_pasa_al_siguiente_candidato() -> None:
+    """Un 404 por etiqueta es normal, no un fallo (verificado en D-02).
+
+    NVIDIA devuelve 404 en `ShortTermBorrowings` porque no la reporta.
+    """
+    cuerpo = respuesta_sec(
+        "LongTermDebtCurrent",
+        [{"end": "2024-01-28", "filed": "2024-02-21", "val": 1000, "accn": "a"}],
+    )
+    registro: list[str] = []
+    cli = cliente({"LongTermDebtCurrent": (200, cuerpo)}, registro)
+
+    hechos = cli.obtener_hechos("0001045810", "deuda_corto")
+
+    assert hechos[0].etiqueta == "us-gaap:LongTermDebtCurrent"
+    assert any("DebtCurrent.json" in u for u in registro), "debio intentar la primera"
+
+
+def test_agotar_la_cadena_lanza_una_excepcion_y_no_una_lista_vacia() -> None:
+    """Un vacio se confunde con 'la empresa no tiene deuda' (FR-011).
+
+    Son dos afirmaciones muy distintas: 'no tiene deuda' y 'no se pudo
+    averiguar su deuda'. La segunda tiene que doler.
+    """
+    registro: list[str] = []
+    cli = cliente({}, registro)  # todo devuelve 404
+
+    with pytest.raises(DatoNoDisponible, match="ninguna etiqueta"):
+        cli.obtener_hechos("0001045810", "deuda_corto")
+
+
+def test_el_mensaje_dice_que_etiquetas_se_intentaron() -> None:
+    """Para depurar hace falta saber que se probo, no solo que fallo."""
+    registro: list[str] = []
+    cli = cliente({}, registro)
+
+    with pytest.raises(DatoNoDisponible) as error:
+        cli.obtener_hechos("0001045810", "deuda_largo")
+
+    assert "LongTermDebtNoncurrent" in str(error.value)
+    assert "0001045810" in str(error.value)
+
+
+def test_un_concepto_desconocido_es_error_de_configuracion() -> None:
+    """Pedir un concepto que no esta en la configuracion es un bug, no un dato."""
+    registro: list[str] = []
+    cli = cliente({}, registro)
+
+    with pytest.raises(ConfiguracionInvalida, match="no esta en config"):
+        cli.obtener_hechos("0001045810", "patrimonio_neto")
+
+
+def test_combina_dos_etiquetas_con_sus_signos() -> None:
+    """El respaldo de D-02: deuda larga = total menos la parte corriente.
+
+    Es el candidato que no habria cabido en un mecanismo que solo sumara.
+    """
+    total = respuesta_sec(
+        "LongTermDebt",
+        [{"end": "2024-01-28", "filed": "2024-02-21", "val": 8468, "accn": "a1"}],
+    )
+    corriente = respuesta_sec(
+        "LongTermDebtCurrent",
+        [{"end": "2024-01-28", "filed": "2024-02-21", "val": 999, "accn": "a1"}],
+    )
+    registro: list[str] = []
+    # LongTermDebtNoncurrent no esta, asi que cae al segundo candidato.
+    cli = cliente(
+        {"LongTermDebt.json": (200, total), "LongTermDebtCurrent": (200, corriente)},
+        registro,
+    )
+
+    hechos = cli.obtener_hechos("0001045810", "deuda_largo")
+
+    assert len(hechos) == 1
+    assert hechos[0].valor == pytest.approx(8468 - 999)
+    assert "LongTermDebt" in hechos[0].etiqueta
+    assert "- us-gaap:LongTermDebtCurrent" in hechos[0].etiqueta
+
+
+def test_la_combinacion_exige_el_mismo_informe() -> None:
+    """Se alinea por `(end, accn)`: mismo periodo y mismo informe.
+
+    Combinar cifras de informes distintos daria un total que nunca existio en
+    ningun balance. Los periodos sin pareja se cuentan en `avisos`, no se
+    descartan en silencio.
+    """
+    total = respuesta_sec(
+        "LongTermDebt",
+        [
+            {"end": "2024-01-28", "filed": "2024-02-21", "val": 8468, "accn": "a1"},
+            {"end": "2024-04-28", "filed": "2024-05-29", "val": 8470, "accn": "a2"},
+        ],
+    )
+    corriente = respuesta_sec(
+        "LongTermDebtCurrent",
+        # Solo el primer periodo, y publicado en otro informe distinto.
+        [{"end": "2024-04-28", "filed": "2024-05-29", "val": 1000, "accn": "OTRO"}],
+    )
+    registro: list[str] = []
+    cli = cliente(
+        {"LongTermDebt.json": (200, total), "LongTermDebtCurrent": (200, corriente)},
+        registro,
+    )
+
+    with pytest.raises(DatoNoDisponible, match="sin periodos comunes"):
+        cli.obtener_hechos("0001045810", "deuda_largo")
+
+    assert any("sin pareja" in aviso for aviso in cli.avisos)
+
+
+# ---------------------------------------------------------------------------
+# Fallos de la fuente
+# ---------------------------------------------------------------------------
+
+
+def test_reintenta_ante_un_429_y_acaba_fallando() -> None:
+    """Caso limite 8: la fuente limita el acceso.
+
+    Se reintenta con espera creciente y, al agotarlos, se aborta. Nunca se
+    devuelven datos parciales como si fueran completos.
+    """
+    registro: list[str] = []
+    esperas: list[float] = []
+    cli = crear_cliente(
+        UA,
+        descargar=transporte({"DebtCurrent": (429, b"")}, registro),
+        esperar=esperas.append,
+    )
+
+    with pytest.raises(FuenteInaccesible, match="429"):
+        cli.obtener_hechos("0001045810", "deuda_corto")
+
+    assert len(registro) == config.REINTENTOS_MAXIMOS
+    # La espera crece: 1, 2, 4... para no castigar a la fuente.
+    crecientes = [e for e in esperas if e >= 1.0]
+    assert crecientes == sorted(crecientes)
+
+
+def test_un_codigo_inesperado_aborta_sin_reintentar() -> None:
+    """Un 403 no se arregla reintentando: suele ser el User-Agent."""
+    registro: list[str] = []
+    cli = cliente({"DebtCurrent": (403, b"")}, registro)
+
+    with pytest.raises(FuenteInaccesible, match="inesperado 403"):
+        cli.obtener_hechos("0001045810", "deuda_corto")
+
+    assert len(registro) == 1
+
+
+def test_el_user_agent_vacio_falla_al_crear_el_cliente() -> None:
+    """Mejor fallar aqui que recibir un bloqueo a mitad de la descarga."""
+    with pytest.raises(ConfiguracionInvalida, match="User-Agent"):
+        crear_cliente("   ")
+
+
+# ---------------------------------------------------------------------------
+# Sobre la respuesta real
+# ---------------------------------------------------------------------------
+
+
+def test_lee_la_respuesta_real_de_la_sec() -> None:
+    """De punta a punta con el fixture real: 29 hechos de deuda de NVIDIA."""
+    cuerpo = (FIXTURES / "sec_deuda_largo_nvda.json").read_bytes()
+    registro: list[str] = []
+    cli = cliente({"LongTermDebtNoncurrent": (200, cuerpo)}, registro)
+
+    hechos = cli.obtener_hechos("0001045810", "deuda_largo")
+
+    assert len(hechos) == 29
+    assert all(h.filed >= h.end for h in hechos)
+    assert all(h.cik == "0001045810" for h in hechos)
+    assert min(h.end for h in hechos) >= date(2023, 1, 1)
+
+
+# ---------------------------------------------------------------------------
+# Integracion contra la SEC de verdad
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.red
+def test_integracion_contra_la_api_real() -> None:
+    """Comprueba que las URL y el User-Agent funcionan de verdad.
+
+    Las pruebas con transporte falso podrian pasar todas con la URL mal
+    construida: solo esta lo descarta. Esta marcada `red` y queda excluida de
+    la ejecucion normal, para que `pytest` siga pasando sin conexion.
+
+    Hace 2 peticiones, muy por debajo del limite de la SEC.
+    """
+    import os
+
+    from dotenv import load_dotenv
+
+    load_dotenv(config.RAIZ / ".env")
+    ua = os.getenv("SEC_USER_AGENT")
+    if not ua:
+        pytest.skip("falta SEC_USER_AGENT en .env")
+
+    cli = crear_cliente(ua)
+
+    cik = cli.resolver_cik("NVDA")
+    assert cik == "0001045810"
+
+    hechos = cli.obtener_hechos(cik, "deuda_largo")
+    assert len(hechos) > 20
+    assert all(h.filed >= h.end for h in hechos)
+    assert all(h.valor >= 0 for h in hechos)

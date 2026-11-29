@@ -120,19 +120,34 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
 
 ### Descarga desde las fuentes
 
-- [ ] T011 [P] [US1] Crear `src/sec.py` con `crear_cliente` y `ClienteSEC`
+- [x] T011 [P] [US1] Crear `src/sec.py` con `crear_cliente` y `ClienteSEC`
   (`resolver_cik`, `obtener_hechos`): User-Agent obligatorio y posicional,
   limitador que nunca supera `config.PETICIONES_POR_SEGUNDO`, recorrido de la
   cadena de etiquetas anotando la usada, reintentos con espera creciente ante
   429 y 503, y función de descarga inyectable. Campos restringidos:
   `data-model.md` → `Observación contable.filed` (nunca nulo),
-  `.etiqueta`, `.valor`, `.accn`
-- [ ] T012 [P] [US1] Crear `tests/test_sec.py`: el limitador respeta el
-  intervalo mínimo entre peticiones; un **404 por etiqueta inexistente** pasa a
-  la siguiente de la cadena y no es un error; agotar la cadena lanza
-  `DatoNoDisponible` y **nunca** devuelve lista vacía; `resolver_cik` rellena
-  con ceros a 10 dígitos. Cubre los casos límite **3 (cambio de identificador)**
-  y **8 (fuente que rechaza las peticiones)**
+  `.etiqueta`, `.valor`, `.accn`.
+  Decisiones tomadas: el transporte se inyecta como **función**
+  `(url, user_agent) -> (código, cuerpo)` y no como sesión, para que las
+  pruebas no simulen objetos de `requests`; el limitador recibe su **propio
+  reloj y su propia espera**, de modo que las pruebas comprueban cuánto se
+  esperaría sin esperar nada; y los candidatos de varias etiquetas se alinean
+  por **`(end, accn)`** —mismo periodo y mismo informe—, porque alinear solo
+  por periodo podría sumar cifras de informes distintos y dar un total que no
+  existió en ningún balance. Los periodos sin pareja se cuentan en
+  `cliente.avisos`, no se descartan en silencio
+- [x] T012 [P] [US1] Crear `tests/test_sec.py` (19 pruebas): el limitador
+  respeta el intervalo mínimo entre peticiones; un **404 por etiqueta
+  inexistente** pasa a la siguiente de la cadena y no es un error; agotar la
+  cadena lanza `DatoNoDisponible` y **nunca** devuelve lista vacía; el mensaje
+  dice qué etiquetas se intentaron; `resolver_cik` rellena con ceros a 10
+  dígitos y el mapa se descarga una sola vez; la combinación con signos resta
+  correctamente; un 403 aborta sin reintentar porque reintentar no lo arregla.
+  Cubre los casos límite **3 (cambio de identificador)** y **8 (fuente que
+  rechaza las peticiones)**.
+  Incluye una **prueba de integración marcada `red`** contra la API real: las
+  pruebas con transporte falso podrían pasar todas con la URL mal construida.
+  Verificada: resuelve NVDA al CIK `0001045810` y descarga hechos reales
 - [ ] T013 [P] [US1] Crear `src/precios.py` con `descargar_precios`: yfinance
   con `auto_adjust=False` **explícito**, **sesión de `requests`** por defecto
   (el transporte `curl_cffi` de yfinance 1.8 falla en algunos entornos y lo
