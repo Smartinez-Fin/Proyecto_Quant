@@ -241,16 +241,27 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
 
 ### Ensamblado y CLI
 
-- [ ] T021 [US1] Crear `src/panel.py` con `construir_panel`:
+- [x] T021 [US1] Crear `src/panel.py` con `construir_panel`:
   `E = cierre × acciones_ajustadas`, `D = deuda_corto + 0.5 × deuda_largo`, y
   **verificación interna** de que ninguna fila emitida tiene `filed` posterior a
   su fecha. Campos restringidos: `data-model.md` → `Panel diario de insumos.E`,
   `.D`, `.filed_deuda`, `.filed_acciones`, `.factor_split`
-- [ ] T022 [US1] Crear `tests/test_panel.py`: el punto de default usa el
-  coeficiente 0,5; falta un insumo y **se omite la fila en lugar de
+- [x] T022 [US1] Crear `tests/test_panel.py` (16 pruebas): el punto de default
+  usa el coeficiente 0,5; falta un insumo y **se omite la fila en lugar de
   rellenarla**; una deuda negativa, acciones no positivas o un precio no
-  positivo lanzan `ValorImposible` con empresa y fecha. Cubre los casos límite
-  **1 (trimestre sin dato de deuda)** y **6 (valores imposibles)**
+  positivo lanzan `ValorImposible` con empresa y fecha; el índice de fechas
+  sale de los precios, así que los festivos de bolsa se excluyen sin mantener
+  ninguna lista. Cubre los casos límite **1 (trimestre sin dato de deuda)** y
+  **6 (valores imposibles)**.
+
+  Incluye **cinco pruebas de punta a punta con datos enteramente reales** de
+  las cuatro fuentes (hechos de la SEC, precios de Yahoo, el split 10:1 y la
+  tasa de FRED). El panel de NVIDIA que producen es verificable contra la
+  historia: el patrimonio va de 2,37 a 3,34 billones de dólares, que es la
+  capitalización real de esa ventana; el apalancamiento sale del 0,19 %; y la
+  columna `filed_deuda` cambia del informe anual del 2024-02-21 al trimestral
+  del 2024-05-29 **el día exacto en que se publicó**, lo que hace visible el
+  control de look-ahead en los propios datos
 - [ ] T023 [US1] Implementar `src/data.py` como orquestador y CLI
   (`python -m src.data`) con `--empresas`, `--solo` y `--forzar`, escribiendo
   los archivos procesados primero a un temporal y renombrándolos al terminar, y

@@ -128,7 +128,14 @@ def fixture_tasa(destino: Path, origen: Path) -> int:
     lineas = origen.read_text(encoding="utf-8").splitlines()
     cabecera, filas = lineas[0], lineas[1:]
 
-    tramos = [("2021-11-18", "2021-12-31"), ("2025-10-01", "2025-11-30")]
+    # Tres tramos: el arranque de la ventana (Accion de Gracias), el periodo
+    # del split de NVIDIA (para la prueba del panel de punta a punta) y un
+    # tramo con Columbus Day y Veterans Day.
+    tramos = [
+        ("2021-11-18", "2021-12-31"),
+        ("2024-05-15", "2024-07-05"),
+        ("2025-10-01", "2025-11-30"),
+    ]
     conservadas = [
         f
         for f in filas
@@ -269,6 +276,15 @@ def main() -> int:
             lambda: fixture_sec(
                 AQUI / "sec_deuda_largo_nvda.json",
                 ("us-gaap", "LongTermDebtNoncurrent"),
+                "2023-01-01",
+            ),
+        ),
+        (
+            "deuda de corto plazo de NVIDIA",
+            [AQUI / "sec_deuda_corto_nvda.json"],
+            lambda: fixture_sec(
+                AQUI / "sec_deuda_corto_nvda.json",
+                ("us-gaap", "DebtCurrent"),
                 "2023-01-01",
             ),
         ),
