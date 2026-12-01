@@ -51,21 +51,38 @@ def _dias_de_mercado(panel: pd.DataFrame, dias_mercado) -> int:
 
 
 def _periodos_sin_deuda(hechos: pd.DataFrame, cik: str) -> str:
-    """Periodos con algún dato contable pero sin deuda.
+    """Periodos en que falta uno de los dos componentes de la deuda.
 
-    Se define sobre los propios datos: los periodos que aparecen en algún
-    concepto de la empresa pero faltan en alguno de los dos de deuda. No hace
-    falta una lista externa de trimestres esperados.
+    Se comparan **solo los dos conceptos de deuda entre sí**, y solo dentro de
+    la ventana. Las dos restricciones vienen de ejecutar la descarga de verdad:
+
+    - Incluir las acciones en circulación en la comparación producía un
+      disparate. Su campo `end` es la **fecha de portada** del informe,
+      mientras que el de la deuda es el **cierre del periodo contable**: son
+      fechas de naturaleza distinta que no coinciden nunca, así que todas
+      aparecían como periodos sin deuda.
+    - La SEC devuelve hechos desde 2009, que no dicen nada sobre un estudio
+      que empieza en 2021.
     """
     de_la_empresa = hechos[hechos["cik"] == cik]
     if de_la_empresa.empty:
         return ""
 
-    todos = set(de_la_empresa["end"])
-    faltantes: set = set()
-    for concepto in CONCEPTOS_DEUDA:
-        presentes = set(de_la_empresa[de_la_empresa["concepto"] == concepto]["end"])
-        faltantes |= todos - presentes
+    en_ventana = de_la_empresa[
+        (de_la_empresa["end"] >= config.VENTANA_INICIO)
+        & (de_la_empresa["end"] <= config.VENTANA_FIN)
+    ]
+    conjuntos = {
+        concepto: set(en_ventana[en_ventana["concepto"] == concepto]["end"])
+        for concepto in CONCEPTOS_DEUDA
+    }
+    if not any(conjuntos.values()):
+        return ""
+
+    union = set().union(*conjuntos.values())
+    faltantes = set()
+    for presentes in conjuntos.values():
+        faltantes |= union - presentes
 
     return "; ".join(str(p) for p in sorted(faltantes))
 

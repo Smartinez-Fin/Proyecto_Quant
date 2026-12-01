@@ -103,8 +103,8 @@ def _leer_csv(cuerpo: bytes) -> pd.DataFrame:
 
 
 def descargar_tasa_libre_riesgo(
-    inicio: date = config.VENTANA_INICIO,
-    fin: date = config.VENTANA_FIN,
+    inicio: date | None = None,
+    fin: date | None = None,
     descargar: Descargador | None = None,
     url: str = config.URL_TASA,
 ) -> pd.DataFrame:
@@ -142,6 +142,12 @@ def descargar_tasa_libre_riesgo(
             inventada produciría una DD plausible y falsa (FR-011).
         ValorImposible: si algún valor del CSV es ilegible.
     """
+    # La ventana se resuelve aqui y no en el valor por defecto de la firma:
+    # los valores por defecto se evalúan al importar el modulo, asi que
+    # congelarian la configuracion y no habria forma de ajustarla.
+    inicio = inicio or config.VENTANA_INICIO
+    fin = fin or config.VENTANA_FIN
+
     transporte = descargar or descargador_requests
     codigo, cuerpo = transporte(url)
 

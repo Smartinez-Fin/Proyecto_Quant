@@ -158,38 +158,73 @@ def test_una_empresa_con_poca_historia_queda_no_apta_con_su_porcentaje() -> None
 # ---------------------------------------------------------------------------
 
 
-def test_reporta_los_periodos_sin_dato_de_deuda() -> None:
-    """Un trimestre con acciones pero sin deuda tiene que salir listado."""
+def test_reporta_un_periodo_al_que_le_falta_un_componente_de_la_deuda() -> None:
+    """Un trimestre con deuda corta pero sin deuda larga sale listado.
+
+    Es la comparacion correcta: los dos conceptos de deuda entre si. Un
+    periodo donde falta uno de los dos no permite calcular el punto de
+    default, y por eso hay que reportarlo.
+    """
     hechos = pd.DataFrame(
         {
             "cik": ["0000000001"] * 3,
-            "concepto": ["acciones", "deuda_corto", "deuda_largo"],
-            "end": [date(2024, 3, 31), date(2024, 3, 31), date(2024, 3, 31)],
-            "etiqueta": ["dei:X", "us-gaap:DebtCurrent", "us-gaap:LTD"],
+            "concepto": ["deuda_corto", "deuda_largo", "deuda_corto"],
+            "end": [date(2024, 3, 31), date(2024, 3, 31), date(2024, 6, 30)],
+            "etiqueta": ["us-gaap:DebtCurrent", "us-gaap:LTD", "us-gaap:DebtCurrent"],
         }
-    )
-    # Un periodo mas, solo con acciones.
-    hechos = pd.concat(
-        [
-            hechos,
-            pd.DataFrame(
-                {
-                    "cik": ["0000000001"],
-                    "concepto": ["acciones"],
-                    "end": [date(2024, 6, 30)],
-                    "etiqueta": ["dei:X"],
-                }
-            ),
-        ],
-        ignore_index=True,
     )
 
     informe = calcular_cobertura(
         panel_de("AAA", dias(10)), UNIVERSO, hechos
     ).set_index("ticker")
 
-    assert "2024-06-30" in informe.loc["AAA", "periodos_sin_deuda"]
-    assert "2024-03-31" not in informe.loc["AAA", "periodos_sin_deuda"]
+    assert informe.loc["AAA", "periodos_sin_deuda"] == "2024-06-30"
+
+
+def test_las_fechas_de_portada_no_cuentan_como_periodos_sin_deuda() -> None:
+    """**Bug encontrado al ejecutar la descarga de verdad.**
+
+    El `end` de las acciones en circulacion es la fecha de PORTADA del
+    informe, y el de la deuda es el cierre del periodo CONTABLE. Son fechas de
+    naturaleza distinta que no coinciden nunca. Compararlas hacia que todas
+    las fechas de portada salieran listadas como periodos sin deuda, y el
+    informe se volvia ilegible y falso.
+    """
+    hechos = pd.DataFrame(
+        {
+            "cik": ["0000000001"] * 3,
+            "concepto": ["acciones", "deuda_corto", "deuda_largo"],
+            # La fecha de portada no casa con el cierre de periodo: es normal.
+            "end": [date(2024, 5, 24), date(2024, 4, 28), date(2024, 4, 28)],
+            "etiqueta": ["dei:X", "us-gaap:DebtCurrent", "us-gaap:LTD"],
+        }
+    )
+
+    informe = calcular_cobertura(
+        panel_de("AAA", dias(10)), UNIVERSO, hechos
+    ).set_index("ticker")
+
+    assert informe.loc["AAA", "periodos_sin_deuda"] == ""
+
+
+def test_los_periodos_anteriores_a_la_ventana_no_se_reportan() -> None:
+    """La SEC devuelve hechos desde 2009; no dicen nada de un estudio de 2021."""
+    hechos = pd.DataFrame(
+        {
+            "cik": ["0000000001"] * 2,
+            "concepto": ["deuda_corto", "deuda_largo"],
+            "end": [date(2010, 3, 31), date(2024, 4, 28)],
+            "etiqueta": ["us-gaap:DebtCurrent", "us-gaap:LTD"],
+        }
+    )
+
+    informe = calcular_cobertura(
+        panel_de("AAA", dias(10)), UNIVERSO, hechos
+    ).set_index("ticker")
+
+    # Solo el periodo de 2024 entra en la comparacion, y le falta la deuda
+    # de corto plazo.
+    assert informe.loc["AAA", "periodos_sin_deuda"] == "2024-04-28"
 
 
 def test_reporta_que_etiqueta_alimento_cada_concepto() -> None:

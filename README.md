@@ -152,10 +152,21 @@ Proyecto_Quant/
 ├── specs/                  # Especificación, plan y contratos de cada fase
 │   └── 001-fase-1-datos/
 ├── src/
-│   ├── data.py             # Descarga y limpieza: módulo público de la fase 1
-│   ├── merton.py           # Modelo Merton/KMV: V, σ_V, DD, PD
-│   ├── analysis.py         # Validación y métricas
-│   └── <auxiliares>.py     # Módulos de una sola responsabilidad (planos)
+│   ├── data.py             # Orquestador y CLI: módulo público de la fase 1
+│   ├── config.py           # Ventana fija, rutas, umbrales, etiquetas XBRL
+│   ├── errores.py          # Excepciones que exigen contexto
+│   ├── modelos.py          # Forma de un hecho contable y lectura del JSON
+│   ├── entradas.py         # Carga y validación de datos_entrada/
+│   ├── sec.py              # Cliente XBRL con limitador de peticiones
+│   ├── precios.py          # yfinance: dos series y divisiones
+│   ├── tasas.py            # Tasa libre de riesgo (fuente aislada)
+│   ├── vigencia.py         # Punto en el tiempo: sin look-ahead bias
+│   ├── splits.py           # Factor acumulado de divisiones
+│   ├── panel.py            # Ensamblado del panel diario
+│   ├── cobertura.py        # Informe de cobertura y aptitud
+│   ├── investigar_ratings.py  # Apoyo a T007: ratings desde los 10-K
+│   ├── merton.py           # Modelo Merton/KMV: V, σ_V, DD, PD (fase 2)
+│   └── analysis.py         # Validación y métricas (fase 3)
 ├── notebooks/
 │   └── analisis.ipynb      # Exploración y gráficos
 ├── app/
@@ -254,7 +265,60 @@ streamlit run app/streamlit_app.py
 > Sección para retomar el proyecto en un computador nuevo. Se actualiza al
 > cerrar cada sesión de trabajo. Se reemplazará por un resumen corto en la fase 4.
 
-### Estado actual (2026-11-28)
+### Estado actual (2026-11-30)
+
+**Fase 1 implementada y funcionando de punta a punta. Falta el universo
+definitivo.**
+
+| | |
+|---|---|
+| Rama de trabajo | `fase-1-implementacion` |
+| Tests | **194** en la suite normal, más 4 de integración marcadas `red` |
+| Módulos de `src/` | config, errores, modelos, entradas, sec, precios, tasas, vigencia, splits, panel, cobertura, data, investigar_ratings |
+| Ejecución real verificada | 3 empresas, 3.759 filas de panel, cobertura del 100 %, **cero violaciones del principio I** |
+
+**La tubería completa funciona.** `python -m src.data --empresas NVDA,KO,T`
+descarga, ensambla y produce el panel, el informe de cobertura y el
+manifiesto. Los resultados tienen sentido económico, que es la mejor
+validación disponible: el apalancamiento medio sale del **28,1 % en AT&T**,
+el **6,7 % en Coca-Cola** y el **0,5 % en NVIDIA**. Ese ordenamiento es
+exactamente el que daría un analista de crédito, y el ordenamiento ordinal es
+lo que sostiene la tesis del proyecto.
+
+**Composición del universo, decidida el 2026-11-30**: **6 empresas de estrés y
+24 de base** con reparto 3 AA+ / 7 A / 10 BBB / 3 BB / 1 B−. Bajó de 8 a 6
+porque la investigación con fuentes primarias solo encontró seis empresas que
+cumplen el criterio **y** siguen siendo entidades cotizadas identificables:
+**VFC, WHR, MMM, SWK, EL e INTC**. Las que más se deterioraron —Walgreens,
+Warner Bros. Discovery, Paramount— fueron retiradas de bolsa o dejaron de
+existir como declarantes.
+
+**Tres hallazgos de la implementación que conviene no olvidar:**
+
+- **El ticker `PARA` ya no es Paramount Global**: hoy pertenece a Parabolic
+  Technologies, una empresa de software. El proveedor de precios devolvía para
+  ese ticker una serie con un 99,8 % de cobertura. Sin comprobarlo, el panel
+  se habría generado completo mezclando los precios de una empresa con los
+  balances de otra. De ahí FR-027 y la validación contra el registro del
+  regulador.
+- **yfinance falla devolviendo vacío**, no lanzando error, y se autodiagnostica
+  mal. Y comprobar si el resultado global está vacío **no detecta nada**: con
+  30 empresas, 29 correctas tapan a la que falla. La verosimilitud se comprueba
+  empresa por empresa.
+- **La capitalización de NVIDIA sale diez veces menor** si no se corrige el
+  factor acumulado de divisiones, y 233.000 millones es una cifra plausible
+  que nadie detectaría revisando resultados.
+
+**Lo que queda de la fase 1**: recopilar los ratings de las 30 empresas
+(T007), fijar el universo (T008) y la validación final en la máquina del
+autor, incluida la prueba de integración de FRED, que no es accesible desde el
+entorno asistido.
+
+`src/investigar_ratings.py` es la herramienta que hace llevadero T007: localiza
+el 10-K de cada empresa y extrae los fragmentos donde declara sus
+calificaciones, con la URL del expediente como fuente primaria citable.
+
+### Sesión del 2026-11-28
 
 **Fase 1 especificada, aclarada y planificada. Todavía sin código.**
 

@@ -262,14 +262,21 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
   columna `filed_deuda` cambia del informe anual del 2024-02-21 al trimestral
   del 2024-05-29 **el día exacto en que se publicó**, lo que hace visible el
   control de look-ahead en los propios datos
-- [ ] T023 [US1] Implementar `src/data.py` como orquestador y CLI
+- [x] T023 [US1] Implementar `src/data.py` como orquestador y CLI
   (`python -m src.data`) con `--empresas`, `--solo` y `--forzar`, escribiendo
   los archivos procesados primero a un temporal y renombrándolos al terminar, y
   devolviendo código de salida distinto de cero ante cualquier fallo
-- [ ] T024 [US1] Crear `tests/test_data.py`: una ejecución interrumpida **no
-  deja el panel en estado aparentemente completo**; los códigos de salida
-  distinguen éxito de fallo; `--empresas` restringe el trabajo al subconjunto.
-  Cubre el caso límite **7 (descarga interrumpida)**
+- [x] T024 [US1] Crear `tests/test_data.py` (17 pruebas): una ejecución
+  interrumpida **no deja el panel en estado aparentemente completo**; los
+  códigos de salida distinguen éxito de fallo; `--empresas` restringe el
+  trabajo al subconjunto; el crudo en disco se reutiliza salvo con `--forzar`,
+  que es lo que permite reprocesar sin acceso a una fuente. Cubre el caso
+  límite **7 (descarga interrumpida)**.
+
+  Un fallo de diseño que descubrieron estas pruebas: los valores por defecto
+  de una firma se evalúan **al importar el módulo**, así que
+  `inicio: date = config.VENTANA_INICIO` congelaba la ventana y no había forma
+  de ajustarla. Ahora se resuelve dentro de la función
 - [ ] T025 **[AUTOR]** [US1] Ejecutar `python -m src.data --empresas NVDA,BA,T`
   en la máquina del autor y comprobar que termina en código 0, imprime el
   resumen y genera el panel en menos de dos minutos (quickstart escenario 4)
@@ -297,13 +304,15 @@ porcentaje de días cubiertos, el rango de fechas y los periodos sin deuda.
   `config.COBERTURA_MINIMA`; una empresa que salió a bolsa dentro de la ventana
   queda no apta con su motivo. Cubre el caso límite **2 (empresa con menos
   historia que el periodo)** (quickstart escenario 8)
-- [ ] T028 [US2] Añadir a `src/data.py` la escritura de `data/cobertura.csv` y
+- [x] T028 [US2] Añadir a `src/data.py` la escritura de `data/cobertura.csv` y
   de `data/manifiesto.json`, con ventana usada, fecha de ejecución, versiones de
   las dependencias, fuente de la tasa y filas por archivo
   ([contracts/esquemas_datos.md](./contracts/esquemas_datos.md))
-- [ ] T029 [US2] Añadir a `tests/test_panel.py` el test del invariante del
+- [x] T029 [US2] Añadir a `tests/test_panel.py` el test del invariante del
   principio I sobre el panel completo: `filed_deuda <= fecha` y
-  `filed_acciones <= fecha` en el **100 %** de las filas (SC-003)
+  `filed_acciones <= fecha` en el **100 %** de las filas (SC-003).
+  Verificado también sobre una ejecución real de tres empresas y 3.759 filas:
+  **cero violaciones**
 
 **Punto de control**: la cobertura es auditable y el cumplimiento del principio
 I es comprobable por consulta, no solo por confianza en el código.
