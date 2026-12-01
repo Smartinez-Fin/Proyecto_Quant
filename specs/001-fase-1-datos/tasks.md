@@ -52,10 +52,22 @@ de fuentes.
 - [ ] T004 [P] Fijar la versión de `yfinance` en `requirements.txt` (de
   `>=0.2.50` a `==1.8.0`), porque el valor por defecto de `auto_adjust` cambió
   entre versiones y con él el significado de la columna `Close` (D-05)
-- [ ] T005 [P] Crear `tests/fixtures/` con recortes reales en kilobytes: una
-  respuesta de `companyconcept` de la SEC con hechos que incluyan `filed` y una
-  reexpresión, una tabla de precios con dos series, una serie de divisiones con
-  el 10:1 de NVIDIA, y un CSV de tasa con días sin publicación (D-10)
+- [x] T005 [P] Crear `tests/fixtures/generar_fixtures.py` y los fixtures de
+  datos reales (D-10). **Los cinco generados**:
+  - `sec_acciones_nvda.json`: 15 hechos, razón de 10,0× por el split.
+  - `sec_deuda_largo_nvda.json`: 29 hechos, 4 periodos publicados 5 veces.
+  - `tasa_dgs1.csv`: 75 filas con 5 días sin tasa, incluidos Columbus Day y
+    Veterans Day.
+  - `precios.csv`: 54 filas, 27 por empresa, con las dos series separadas
+    (KO cierra a 62,57 y ajustado a 58,31).
+  - `divisiones.csv`: el 10:1 real de NVIDIA del 2024-06-10.
+
+  > **Limitación del fixture de reexpresiones**: en los datos reales de NVIDIA
+  > el valor **no cambia** entre publicaciones del mismo periodo, solo la fecha
+  > `filed`. El fixture prueba la selección por `filed`, pero no el caso de
+  > FR-006 en que el valor corregido difiere del original. Ese caso necesita un
+  > fixture **derivado** (un registro real con el valor modificado a mano), que
+  > debe quedar identificado como derivado y no presentarse como real.
 - [ ] T006 [P] Crear `datos_entrada/` con las tres plantillas CSV vacías, solo
   con sus cabeceras exactas según [contracts/esquemas_datos.md](./contracts/esquemas_datos.md):
   `universo.csv`, `ratings.csv` y `eventos_estres.csv`
@@ -108,81 +120,163 @@ obtener una tabla diaria continua con las tres cantidades y unidades coherentes.
 
 ### Descarga desde las fuentes
 
-- [ ] T011 [P] [US1] Crear `src/sec.py` con `crear_cliente` y `ClienteSEC`
+- [x] T011 [P] [US1] Crear `src/sec.py` con `crear_cliente` y `ClienteSEC`
   (`resolver_cik`, `obtener_hechos`): User-Agent obligatorio y posicional,
   limitador que nunca supera `config.PETICIONES_POR_SEGUNDO`, recorrido de la
   cadena de etiquetas anotando la usada, reintentos con espera creciente ante
   429 y 503, y función de descarga inyectable. Campos restringidos:
   `data-model.md` → `Observación contable.filed` (nunca nulo),
-  `.etiqueta`, `.valor`, `.accn`
-- [ ] T012 [P] [US1] Crear `tests/test_sec.py`: el limitador respeta el
-  intervalo mínimo entre peticiones; un **404 por etiqueta inexistente** pasa a
-  la siguiente de la cadena y no es un error; agotar la cadena lanza
-  `DatoNoDisponible` y **nunca** devuelve lista vacía; `resolver_cik` rellena
-  con ceros a 10 dígitos. Cubre los casos límite **3 (cambio de identificador)**
-  y **8 (fuente que rechaza las peticiones)**
-- [ ] T013 [P] [US1] Crear `src/precios.py` con `descargar_precios`, llamando a
-  yfinance con `auto_adjust=False` **explícito** y devolviendo la tabla de
-  precios y la de divisiones. Campos restringidos: `data-model.md` →
-  `Observación de precio.cierre`, `.cierre_ajustado` (ambos mayores que cero),
-  y `División de acciones.factor`
-- [ ] T014 [P] [US1] Crear `tests/test_precios.py`: se obtienen las dos series
+  `.etiqueta`, `.valor`, `.accn`.
+  Decisiones tomadas: el transporte se inyecta como **función**
+  `(url, user_agent) -> (código, cuerpo)` y no como sesión, para que las
+  pruebas no simulen objetos de `requests`; el limitador recibe su **propio
+  reloj y su propia espera**, de modo que las pruebas comprueban cuánto se
+  esperaría sin esperar nada; y los candidatos de varias etiquetas se alinean
+  por **`(end, accn)`** —mismo periodo y mismo informe—, porque alinear solo
+  por periodo podría sumar cifras de informes distintos y dar un total que no
+  existió en ningún balance. Los periodos sin pareja se cuentan en
+  `cliente.avisos`, no se descartan en silencio
+- [x] T012 [P] [US1] Crear `tests/test_sec.py` (19 pruebas): el limitador
+  respeta el intervalo mínimo entre peticiones; un **404 por etiqueta
+  inexistente** pasa a la siguiente de la cadena y no es un error; agotar la
+  cadena lanza `DatoNoDisponible` y **nunca** devuelve lista vacía; el mensaje
+  dice qué etiquetas se intentaron; `resolver_cik` rellena con ceros a 10
+  dígitos y el mapa se descarga una sola vez; la combinación con signos resta
+  correctamente; un 403 aborta sin reintentar porque reintentar no lo arregla.
+  Cubre los casos límite **3 (cambio de identificador)** y **8 (fuente que
+  rechaza las peticiones)**.
+  Incluye una **prueba de integración marcada `red`** contra la API real: las
+  pruebas con transporte falso podrían pasar todas con la URL mal construida.
+  Verificada: resuelve NVDA al CIK `0001045810` y descarga hechos reales
+- [x] T013 [P] [US1] Crear `src/precios.py` con `descargar_precios`: yfinance
+  con `auto_adjust=False` **explícito**, **sesión de `requests`** por defecto
+  (el transporte `curl_cffi` de yfinance 1.8 falla en algunos entornos y lo
+  hace devolviendo vacío, D-12), divisiones por `actions=True` en la misma
+  llamada, las 30 empresas en una sola petición, y columnas tratadas como
+  índice de dos niveles. **Modo de fallo de D-12**: la verosimilitud se
+  comprueba **empresa por empresa** y no sobre el resultado global, porque 29
+  empresas correctas bastan para que la tabla no esté vacía aunque una falle;
+  un resultado vacío o de cobertura anómalamente baja lanza
+  `FuenteInaccesible` nombrando la empresa; una serie de divisiones vacía nunca
+  se interpreta como "no hubo divisiones"; nada se escribe hasta que todas las
+  comprobaciones pasan; y se reporta todo salto entre días consecutivos mayor
+  al 40 % sin división asociada. Campos
+  restringidos: `data-model.md` → `Observación de precio.cierre`,
+  `.cierre_ajustado` (ambos mayores que cero), y `División de acciones.factor`
+  — **hecho.** Devuelve una tupla con nombre `ResultadoPrecios` en lugar de un
+  par, para entregar también los avisos sin guardarlos en estado global
+- [x] T014 [P] [US1] Crear `tests/test_precios.py` (17 pruebas): se obtienen las dos series
   y son distintas en una empresa con dividendos; no se rellenan los días sin
   cotización; se eliminan los duplicados de `(fecha, ticker)` devolviendo el
-  recuento. Cubre el caso límite **9 (dato duplicado para la misma fecha)**
-- [ ] T015 [P] [US1] Crear `src/tasas.py` con
+  recuento; **un DataFrame vacío lanza `FuenteInaccesible` y no devuelve una
+  tabla vacía**; **una sola empresa vacía entre varias correctas también lanza
+  el error, nombrándola**; una cobertura muy inferior a la esperada también; y
+  un salto del 90 % sin división asociada se reporta. Cubre el caso límite
+  **9 (dato duplicado para la misma fecha)**
+- [x] T015 [P] [US1] Crear `src/tasas.py` con
   `descargar_tasa_libre_riesgo`, **única función que conoce la fuente de la
-  tasa**, devolviendo la tasa en forma decimal y marcando el arrastre. Campos
-  restringidos: `data-model.md` → `Observación de tasa libre de riesgo.r_anual`
-  (decimal, nunca porcentaje) y `.arrastrada`
-- [ ] T016 [P] [US1] Crear `tests/test_tasas.py`: el parseo convierte `4.61` en
-  `0.0461`; los días hábiles sin publicación arrastran el último valor y quedan
-  marcados; una tasa negativa se acepta; y si la fuente no responde se lanza
-  `FuenteInaccesible` **sin valor por defecto ni tasa constante de reserva**.
-  Cubre el caso límite **4 (días sin precio frente a días sin tasa)**
+  tasa**. Formato real verificado en D-11 de research.md: columnas
+  `observation_date,DGS1`, fechas ISO, valores en porcentaje y **días sin
+  publicación como cadena vacía, no como `.` ni como fila omitida**. Debe leer
+  un **margen de una semana natural antes de `config.VENTANA_INICIO`** para que
+  el arrastre pueda cubrir el primer día de la ventana. Campos restringidos:
+  `data-model.md` → `Observación de tasa libre de riesgo.r_anual` (decimal,
+  nunca porcentaje) y `.arrastrada`
+- [x] T016 [P] [US1] Crear `tests/test_tasas.py` (17 pruebas): el parseo lee la columna
+  `observation_date` y convierte `4.61` en `0.0461`; una **cadena vacía** se
+  trata como ausencia y no como cero; el arrastre cubre los días de bolsa
+  abierta y bonos cerrados, con las fechas reales **2025-10-13 y 2024-11-11**
+  (Columbus Day y Veterans Day), quedando marcados con `arrastrada = True`; el
+  margen previo permite resolver el primer día de la ventana; una tasa negativa
+  se acepta; y si la fuente no responde se lanza `FuenteInaccesible` **sin valor
+  por defecto ni tasa constante de reserva**. Cubre el caso límite **4 (días sin
+  precio frente a días sin tasa)**
 
 ### Lógica delicada (funciones puras, sin red)
 
-- [ ] T017 [US1] Crear `src/vigencia.py` con `valor_vigente` y `serie_vigente`:
+- [x] T017 [US1] Crear `src/vigencia.py` con `valor_vigente` y `serie_vigente`:
   descartar todo hecho con `filed` posterior a la fecha, de cada `end` tomar el
   `filed` más reciente conocido, y devolver el `end` más reciente; `None` si no
   hay nada publicado, **sin extrapolar hacia atrás**. Campo restringido:
-  `data-model.md` → `Observación contable.filed`
-- [ ] T018 [US1] Crear `tests/test_vigencia.py`: un hecho con `filed`
-  posterior se ignora; se arrastra el último publicado; el mismo `end`
-  publicado dos veces usa el valor conocido en la fecha y no el corregido
-  después; antes de toda publicación devuelve `None`. Cubre el caso límite
-  **5 (reexpresiones contables)** (quickstart escenario 2)
-- [ ] T019 [US1] Crear `src/splits.py` con `factor_acumulado` y
+  `data-model.md` → `Observación contable.filed`.
+  Se añadió también `src/modelos.py` con el tipo `Hecho` y la lectura del JSON
+  de la SEC, para que la lógica temporal no arrastre el código de red; y un
+  **desempate determinista por `accn`**, sin el cual el resultado dependería
+  del orden de llegada de los datos y los tests serían inestables
+- [x] T018 [US1] Crear `tests/test_vigencia.py` (13 pruebas) y
+  `tests/test_modelos.py` (7): un hecho con `filed` posterior se ignora; se
+  arrastra el último publicado; el mismo `end` publicado dos veces usa el valor
+  conocido en la fecha y no el corregido después; un comparativo antiguo
+  republicado hoy no desplaza al periodo nuevo; antes de toda publicación
+  devuelve `None`. Incluye un **barrido diario de cuatro años sobre los datos
+  reales de NVIDIA** que comprueba el invariante del principio I. Cubre el caso
+  límite **5 (reexpresiones contables)** (quickstart escenario 2).
+  **Verificado por mutación**: romper el filtro de `filed` hace fallar 8
+  pruebas, e invertir la selección de la reexpresión hace fallar exactamente
+  las 2 que la cubren. El caso de FR-006 con valor corregido usa un fixture
+  derivado, identificado como tal en el propio test
+- [x] T019 [US1] Crear `src/splits.py` con `factor_acumulado` y
   `ajustar_acciones`: producto de los factores de las divisiones **posteriores a
   `end`** (no a `filed`), y conteo de acciones expresado en la base de la serie
-  de precios, con la columna `factor_split` para poder auditarlo
-- [ ] T020 [US1] Crear `tests/test_splits.py`: sin divisiones posteriores el
-  factor es `1.0`; se usa `end` y no `filed` como fecha de corte; y el **caso
-  real de NVIDIA** (2.460 millones declarados en mayo de 2024 frente a 24.530 en
-  agosto) queda corregido sin salto en el patrimonio. Cubre el caso límite
-  **10 (división de acciones)** (SC-008, quickstart escenario 3)
+  de precios, con la columna `factor_split` para poder auditarlo.
+  Se añadió `saltos_sospechosos` como **red de seguridad independiente de la
+  fuente**: detecta variaciones de conteo superiores al 50 % entre periodos
+  consecutivos, que es lo que delataría una división omitida o aplicada dos
+  veces. No depende de que la tabla de divisiones sea correcta, que es
+  precisamente el riesgo de D-12. Devuelve las filas en lugar de abortar,
+  porque decidir si se descarta una empresa es del analista (FR-016)
+- [x] T020 [US1] Crear `tests/test_splits.py` (19 pruebas): sin divisiones
+  posteriores el factor es `1.0`; las divisiones se multiplican; una división
+  inversa se corrige con la misma fórmula; el límite de la fecha exacta está
+  decidido y probado; se usa `end` y no `filed` como fecha de corte; y el
+  **caso real de NVIDIA** (2.460 millones declarados en mayo de 2024 frente a
+  24.530 en agosto) queda continuo tras el ajuste. Incluye una prueba de
+  **magnitud del patrimonio**: con el ajuste salen 2,3 billones de dólares, que
+  es la capitalización real, y sin él 233.000 millones, una cifra plausible y
+  por tanto peligrosa. Cubre el caso límite **10 (división de acciones)**
+  (SC-008, quickstart escenario 3).
+  **Verificado por mutación**: fingir que nunca hay divisiones hace fallar 8
+  pruebas, y mover el límite de la fecha un día hace fallar exactamente la que
+  lo cubre
 
 ### Ensamblado y CLI
 
-- [ ] T021 [US1] Crear `src/panel.py` con `construir_panel`:
+- [x] T021 [US1] Crear `src/panel.py` con `construir_panel`:
   `E = cierre × acciones_ajustadas`, `D = deuda_corto + 0.5 × deuda_largo`, y
   **verificación interna** de que ninguna fila emitida tiene `filed` posterior a
   su fecha. Campos restringidos: `data-model.md` → `Panel diario de insumos.E`,
   `.D`, `.filed_deuda`, `.filed_acciones`, `.factor_split`
-- [ ] T022 [US1] Crear `tests/test_panel.py`: el punto de default usa el
-  coeficiente 0,5; falta un insumo y **se omite la fila en lugar de
+- [x] T022 [US1] Crear `tests/test_panel.py` (16 pruebas): el punto de default
+  usa el coeficiente 0,5; falta un insumo y **se omite la fila en lugar de
   rellenarla**; una deuda negativa, acciones no positivas o un precio no
-  positivo lanzan `ValorImposible` con empresa y fecha. Cubre los casos límite
-  **1 (trimestre sin dato de deuda)** y **6 (valores imposibles)**
-- [ ] T023 [US1] Implementar `src/data.py` como orquestador y CLI
+  positivo lanzan `ValorImposible` con empresa y fecha; el índice de fechas
+  sale de los precios, así que los festivos de bolsa se excluyen sin mantener
+  ninguna lista. Cubre los casos límite **1 (trimestre sin dato de deuda)** y
+  **6 (valores imposibles)**.
+
+  Incluye **cinco pruebas de punta a punta con datos enteramente reales** de
+  las cuatro fuentes (hechos de la SEC, precios de Yahoo, el split 10:1 y la
+  tasa de FRED). El panel de NVIDIA que producen es verificable contra la
+  historia: el patrimonio va de 2,37 a 3,34 billones de dólares, que es la
+  capitalización real de esa ventana; el apalancamiento sale del 0,19 %; y la
+  columna `filed_deuda` cambia del informe anual del 2024-02-21 al trimestral
+  del 2024-05-29 **el día exacto en que se publicó**, lo que hace visible el
+  control de look-ahead en los propios datos
+- [x] T023 [US1] Implementar `src/data.py` como orquestador y CLI
   (`python -m src.data`) con `--empresas`, `--solo` y `--forzar`, escribiendo
   los archivos procesados primero a un temporal y renombrándolos al terminar, y
   devolviendo código de salida distinto de cero ante cualquier fallo
-- [ ] T024 [US1] Crear `tests/test_data.py`: una ejecución interrumpida **no
-  deja el panel en estado aparentemente completo**; los códigos de salida
-  distinguen éxito de fallo; `--empresas` restringe el trabajo al subconjunto.
-  Cubre el caso límite **7 (descarga interrumpida)**
+- [x] T024 [US1] Crear `tests/test_data.py` (17 pruebas): una ejecución
+  interrumpida **no deja el panel en estado aparentemente completo**; los
+  códigos de salida distinguen éxito de fallo; `--empresas` restringe el
+  trabajo al subconjunto; el crudo en disco se reutiliza salvo con `--forzar`,
+  que es lo que permite reprocesar sin acceso a una fuente. Cubre el caso
+  límite **7 (descarga interrumpida)**.
+
+  Un fallo de diseño que descubrieron estas pruebas: los valores por defecto
+  de una firma se evalúan **al importar el módulo**, así que
+  `inicio: date = config.VENTANA_INICIO` congelaba la ventana y no había forma
+  de ajustarla. Ahora se resuelve dentro de la función
 - [ ] T025 **[AUTOR]** [US1] Ejecutar `python -m src.data --empresas NVDA,BA,T`
   en la máquina del autor y comprobar que termina en código 0, imprime el
   resumen y genera el panel en menos de dos minutos (quickstart escenario 4)
@@ -210,13 +304,15 @@ porcentaje de días cubiertos, el rango de fechas y los periodos sin deuda.
   `config.COBERTURA_MINIMA`; una empresa que salió a bolsa dentro de la ventana
   queda no apta con su motivo. Cubre el caso límite **2 (empresa con menos
   historia que el periodo)** (quickstart escenario 8)
-- [ ] T028 [US2] Añadir a `src/data.py` la escritura de `data/cobertura.csv` y
+- [x] T028 [US2] Añadir a `src/data.py` la escritura de `data/cobertura.csv` y
   de `data/manifiesto.json`, con ventana usada, fecha de ejecución, versiones de
   las dependencias, fuente de la tasa y filas por archivo
   ([contracts/esquemas_datos.md](./contracts/esquemas_datos.md))
-- [ ] T029 [US2] Añadir a `tests/test_panel.py` el test del invariante del
+- [x] T029 [US2] Añadir a `tests/test_panel.py` el test del invariante del
   principio I sobre el panel completo: `filed_deuda <= fecha` y
-  `filed_acciones <= fecha` en el **100 %** de las filas (SC-003)
+  `filed_acciones <= fecha` en el **100 %** de las filas (SC-003).
+  Verificado también sobre una ejecución real de tres empresas y 3.759 filas:
+  **cero violaciones**
 
 **Punto de control**: la cobertura es auditable y el cumplimiento del principio
 I es comprobable por consulta, no solo por confianza en el código.

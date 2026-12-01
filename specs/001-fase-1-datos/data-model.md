@@ -23,9 +23,12 @@ Archivo versionado: `datos_entrada/universo.csv`
 **Reglas de validación**
 
 - 30 filas exactas, `ticker` único (FR-021).
-- 22 filas con `grupo = base`, repartidas 3 / 5 / 8 / 4 / 2 entre `AA+`, `A`,
+- 24 filas con `grupo = base`, repartidas 3 / 7 / 10 / 3 / 1 entre `AA+`, `A`,
   `BBB`, `BB` y `B-` (FR-021).
-- 8 filas con `grupo = estres`, todas con `motivo` no vacío (FR-021).
+- 6 filas con `grupo = estres`, todas con `motivo` no vacío (FR-021).
+- El nombre de cada empresa DEBE coincidir con el registrado ante el regulador
+  para su identificador, porque un ticker puede haber cambiado de dueño
+  (FR-027).
 - Ningún `sector` perteneciente a banca o seguros (FR-021).
 - Todo `ticker` debe existir en `datos_entrada/ratings.csv` (FR-020).
 - `cik` de exactamente 10 caracteres numéricos (D-06).
@@ -163,6 +166,13 @@ cotizó, sin filas rellenadas (FR-012).
   modo que no se confunda con un dato observado (FR-012).
 - Se admite `r_anual` negativa: ha ocurrido en otros mercados y no es un error
   de datos.
+- La serie DEBE cubrir todos los días en que cotizó la bolsa, incluidos los que
+  el mercado de bonos cerró (Columbus Day y Veterans Day): en esos días la tasa
+  se arrastra desde la última publicación. Son unos diez días en la ventana,
+  verificados en D-11 de research.md.
+- La descarga DEBE incluir un margen previo al inicio de la ventana, porque el
+  primer día (2021-11-25, Acción de Gracias) no tiene tasa publicada y el
+  arrastre necesita un valor anterior del que partir.
 
 ---
 

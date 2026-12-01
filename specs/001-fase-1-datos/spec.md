@@ -42,6 +42,22 @@ crediticios con fuente y fecha de consulta."
   construye y se versiona durante la implementación, y se revisa cuando cada
   empresa ya tenga su calificación con fuente citada.
 
+### Sesión 2026-11-30
+
+- P: ¿Se mantiene el reparto de 22 base y 8 de estrés? → R: No. Pasa a **24 de
+  base con reparto 3/7/10/3/1 y 6 de estrés**. La investigación con fuentes
+  primarias encontró solo 6 empresas que cumplen el criterio de dos escalones
+  o cruce a especulativo **y** siguen siendo entidades cotizadas
+  identificables: VFC, WHR, MMM, SWK, EL e INTC. Las que más se deterioraron
+  —Walgreens, Warner Bros. Discovery, Paramount— fueron retiradas de bolsa o
+  dejaron de existir como declarantes, que es el sesgo de supervivencia
+  medido en lugar de supuesto. Se prefiere un grupo de seis con evidencia
+  sólida a uno de ocho rellenado con nombres mal justificados.
+- P: ¿Y el reparto del grupo base? → R: **3 AA+ / 7 A / 10 BBB / 3 BB / 1 B−**.
+  Carga en el grado de inversión porque eso es lo que el S&P 500 contiene;
+  además, las dos empresas del índice que se encontraron en grado especulativo
+  pasaron al grupo de estrés.
+
 ## Escenarios de uso y pruebas *(obligatorio)*
 
 ### Historia 1 — Panel diario de insumos del modelo (Prioridad: P1)
@@ -222,12 +238,16 @@ fecha de consulta.
   fuente o de fecha de consulta.
 - **FR-021**: El universo DEBE estar formado por 30 empresas no financieras —se
   excluyen bancos y aseguradoras— divididas en dos grupos declarados:
-  - **Grupo base** (22 empresas): seleccionadas por una regla escrita **antes**
+  - **Grupo base** (24 empresas): seleccionadas por una regla escrita **antes**
     de observar resultados: pertenencia al S&P 500, cinco años completos de
     historia dentro de la ventana, y este reparto exacto por categoría de
-    calificación crediticia: **3** de AA o superior, **5** de A, **8** de BBB,
-    **4** de BB y **2** de B o inferior.
-  - **Grupo de estrés** (8 empresas): incluidas deliberadamente por haber
+    calificación crediticia: **3** de AA o superior, **7** de A, **10** de BBB,
+    **3** de BB y **1** de B o inferior.
+
+    El reparto carga en los tramos de grado de inversión porque eso es lo que
+    el S&P 500 contiene: exigir más empresas de grado especulativo obligaría a
+    forzar una cuota que el índice no tiene.
+  - **Grupo de estrés** (6 empresas): incluidas deliberadamente por haber
     atravesado un episodio de deterioro crediticio dentro de la ventana,
     entendido como una **rebaja de dos escalones o más** por parte de cualquier
     agencia, **o** el cruce de grado de inversión a grado especulativo (de BBB−
@@ -260,6 +280,19 @@ fecha de consulta.
 - **FR-025**: El sistema DEBE registrar las divisiones de acciones detectadas en
   el periodo para cada empresa, con su fecha y su factor, de modo que el ajuste
   del requisito anterior sea auditable.
+- **FR-027**: Antes de usar el universo, el sistema DEBE comprobar que cada
+  ticker sigue perteneciendo a la empresa que el universo declara, comparando
+  el nombre registrado ante el regulador con el nombre del archivo. Una
+  discrepancia DEBE abortar.
+
+  No es una precaución teórica: al investigar las candidatas se comprobó que
+  el ticker `PARA`, que durante la ventana fue Paramount Global, pertenece hoy
+  a **Parabolic Technologies**, una empresa de software sin relación alguna.
+  El proveedor de precios devolvía para ese ticker una serie con un 99,8 % de
+  cobertura, y el identificador del regulador resolvía a la empresa nueva. Sin
+  esta comprobación, el panel se habría generado completo mezclando los
+  precios de una empresa con los balances de otra, **sin que nada fallara**.
+  Es el caso límite del cambio de identificador ocurriendo de verdad.
 - **FR-026**: La lista nominal de las 30 empresas NO forma parte de esta
   especificación. Se construye durante la implementación aplicando la regla de
   FR-021, se guarda como dato de entrada versionado —con el grupo y el motivo de

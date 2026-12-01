@@ -91,9 +91,23 @@ class ClienteSEC:
 ## `src/precios.py`
 
 ```python
+class ResultadoPrecios(NamedTuple):
+    precios: DataFrame
+    divisiones: DataFrame
+    avisos: list[str]
+
 def descargar_precios(tickers: list[str], inicio: date, fin: date,
-                      descargar: Callable | None = None) -> tuple[DataFrame, DataFrame]
+                      sesion: Session | None = None,
+                      descargar: Callable | None = None) -> ResultadoPrecios
+
+def saltos_sin_division(precios: DataFrame, divisiones: DataFrame,
+                        umbral: float = 0.4) -> DataFrame
 ```
+
+> Devuelve una tupla con nombre y no un par, para poder entregar también los
+> avisos (duplicados eliminados, por ejemplo) en lugar de guardarlos en un
+> estado global. Así nada queda descartado en silencio y el informe de
+> cobertura puede incluirlos (FR-015).
 
 **Contrato**
 
@@ -101,10 +115,52 @@ def descargar_precios(tickers: list[str], inicio: date, fin: date,
   [esquemas_datos.md](./esquemas_datos.md).
 - Llama a yfinance con **`auto_adjust=False` explícito**, de modo que `cierre`
   queda sin ajustar por dividendos y `cierre_ajustado` ajustado (D-05, FR-023).
+  Verificado: con ese valor las columnas incluyen `Adj Close` y `Close`.
+- Contempla que las columnas llegan como **índice de dos niveles** incluso con
+  un solo ticker (D-12).
+- Obtiene las divisiones con **`actions=True` en la misma llamada**, y no con
+  `Ticker().splits`, que depende de un endpoint distinto y menos fiable (D-12).
+- Pasa a yfinance una **sesión de `requests`** por defecto. El transporte
+  propio de yfinance 1.8 (`curl_cffi`) agota el tiempo de espera en algunos
+  entornos aunque Yahoo responda con normalidad, y falla devolviendo vacío
+  (D-12). El parámetro `sesion` permite sustituirlo si hiciera falta.
+- Descarga **las 30 empresas en una sola llamada**, no una por empresa, para
+  reducir la probabilidad de que la fuente limite el acceso.
 - No rellena días sin cotización (FR-012).
 - Elimina duplicados de `(fecha, ticker)` conservando una sola observación y
   devolviendo el recuento de eliminados (FR-014).
-- Lanza `DatoNoDisponible` si una empresa no devuelve ninguna fila.
+
+**Modo de fallo específico de la fuente (D-12)** — yfinance devuelve un
+DataFrame **vacío** en lugar de lanzar una excepción, y además se autodiagnostica
+mal diciendo que el ticker podría estar excluido de cotización:
+
+- Un resultado **vacío** lanza `FuenteInaccesible`, **nunca** se devuelve como
+  válido ni se interpreta como "la empresa no tiene datos".
+- La verosimilitud se comprueba **empresa por empresa**, no sobre el resultado
+  global: una cobertura anómalamente baja frente a los días de cotización
+  esperados (≈252 por año de ventana) lanza `FuenteInaccesible` nombrando a esa
+  empresa. No se confunde un fallo de fuente con una empresa de poca historia,
+  que es trabajo de `cobertura.py`.
+
+  > Comprobar solo el resultado global **no detecta nada**: con 30 empresas en
+  > una petición, 29 correctas bastan para que la tabla no esté vacía aunque
+  > una vuelva sin un solo dato. Verificado al generar los fixtures (D-12).
+- **Nada se escribe en disco hasta que todas las comprobaciones pasan**, para
+  no dejar archivos que parezcan válidos y estén a medias (FR-018).
+- Una serie de divisiones vacía **no significa** que la empresa nunca haya
+  dividido sus acciones. Si los precios se obtuvieron pero las divisiones no,
+  es un fallo y se trata como tal: de lo contrario se reintroduce el error de
+  factor diez que FR-024 existe para evitar.
+- `saltos_sin_division` reporta las variaciones de precio superiores al 40 %
+  entre días consecutivos, señalando si coinciden con una división. Sirve de
+  alarma de calidad de datos: la serie llega ya ajustada por divisiones, así
+  que un salto **en** la fecha de una división indica que la serie no se
+  ajustó.
+
+  > **La defensa real contra una división omitida está en
+  > `splits.saltos_sospechosos`**, que mira el conteo de acciones. Si la fuente
+  > omitiera una división pero ajustara los precios, aquí no se vería nada.
+  > Conviene no confiar en esta comprobación más de lo que merece.
 
 ---
 

@@ -239,6 +239,186 @@ quien lo produce. Ir al Tesoro no degradaría la calidad de la fuente.
 
 ---
 
+## D-11 — Formato real del CSV de FRED, verificado sobre el archivo descargado
+
+**Fecha**: 2026-11-28. El autor descargó el CSV desde su navegador y se copió a
+`data/crudo/tasas/tasa.csv`. Lo que sigue está comprobado sobre ese archivo, no
+supuesto.
+
+| Característica | Valor real |
+|---|---|
+| Cabecera | **`observation_date,DGS1`** |
+| Formato de fecha | ISO (`2026-11-24`); no hay que convertir nada |
+| Unidades | Porcentaje (`4.59` = 4,59 %): hay que dividir por 100 |
+| Dato ausente | **Cadena vacía**, no el marcador `.` |
+| Fines de semana | No aparecen: 0 filas |
+| Cobertura | 16.932 observaciones desde 1962-01-02 hasta 2026-11-25 |
+| En la ventana | 1.304 filas, una por cada día de lunes a viernes, sin ninguna fecha omitida |
+
+**Dos suposiciones previas que resultaron falsas** y que habrían roto el parser:
+
+1. La columna de fecha **no** se llama `DATE`, sino `observation_date`.
+2. Los días sin publicación **no** se marcan con `.` ni se omiten: la fila está
+   presente con el valor vacío. Un parser que buscara `.` los trataría como
+   numéricos y fallaría al convertir.
+
+### Por qué el arrastre es obligatorio y no cosmético
+
+De los 1.304 días de lunes a viernes de la ventana, **56 no tienen tasa**
+(4,3 %). La mayoría son festivos en los que también cierra la bolsa, así que no
+habría precios y el panel no generaría fila de todos modos.
+
+Pero hay un subconjunto en el que **la bolsa abre y el mercado de bonos cierra**,
+comprobado sobre el archivo:
+
+| Fecha | Día | Tasa |
+|---|---|---|
+| 2022-10-10, 2024-10-14, 2025-10-13 | Columbus Day | vacía |
+| 2022-11-11, 2024-11-11, 2025-11-11 | Veterans Day | vacía |
+
+Son unos diez días en la ventana. Sin arrastre, esos días quedarían sin tasa
+habiendo precio, y el panel perdería ~10 filas por empresa. Es exactamente el
+caso límite 4 de la especificación ("días sin precio frente a días sin tasa"),
+y ahora tiene fechas reales con las que escribir el test.
+
+### El primer día de la ventana no tiene tasa
+
+`2021-11-25` fue **Acción de Gracias**, y la ventana empieza justo ahí. Su tasa
+está vacía. En este caso concreto no hay daño, porque la bolsa también cerró y
+no habrá precios. Pero deja un requisito claro:
+
+> **La descarga de la tasa DEBE leer un margen previo al inicio de la ventana**
+> (basta una semana natural) para que el arrastre pueda cubrir el primer día si
+> algún día cayera en un festivo de bonos con bolsa abierta. El archivo tiene
+> `2021-11-24 = 0.24` disponible para ese fin.
+
+### Validación cruzada con el Tesoro
+
+El valor de FRED para `2026-11-25` es **4,56**, idéntico a la columna `"1 Yr"`
+del CSV del Tesoro para `11/25/2026` que se sondeó en D-08. Confirma que `DGS1`
+es la misma serie que publica el Tesoro, y por tanto que la contingencia de D-08
+es un sustituto equivalente y no una aproximación.
+
+---
+
+## D-12 — yfinance falla devolviendo vacío, no lanzando error
+
+**Fecha**: 2026-11-29. Verificado empíricamente desde el entorno de desarrollo.
+
+### Lo observado
+
+Una primera llamada a `yf.download("NVDA", start="2024-05-20",
+end="2024-06-20", auto_adjust=False)` devolvió **21 filas correctas**, y
+confirmó D-05: las columnas incluyen `Adj Close` y `Close` con
+`auto_adjust=False`, y `Adj Close` desaparece con `auto_adjust=True`.
+
+Minutos después, **la llamada idéntica devolvió 0 filas**, con este mensaje:
+
+```
+$NVDA: possibly delisted; no price data found
+1 Failed download: ['NVDA']
+```
+
+No se lanzó ninguna excepción: la función devolvió un DataFrame vacío con las
+columnas correctas. Se comprobó que no era por el parámetro `actions`: la
+llamada original, sin él, falla igual.
+
+### La causa real: el transporte HTTP de yfinance, no el acceso a Yahoo
+
+El primer diagnóstico —una limitación de acceso de Yahoo— **era equivocado**, y
+conviene dejar constancia porque el error de diagnóstico es instructivo. Una
+petición directa a la API de gráficos de Yahoo desde el mismo entorno devuelve
+**HTTP 200** con normalidad.
+
+La causa es que **yfinance 1.8 usa `curl_cffi` como transporte por defecto**, y
+en este entorno agota el tiempo de espera (`curl: (28) Connection timed out`)
+mientras `requests` funciona sin problema. La solución es pasarle una sesión de
+requests:
+
+```python
+sesion = requests.Session()
+sesion.headers.update({"User-Agent": "Mozilla/5.0"})
+yf.download(..., session=sesion)
+```
+
+Verificado: con esa sesión, la misma llamada que fallaba devuelve **27 filas**
+con todas las columnas, incluidas `Stock Splits` y `Dividends`.
+
+**Lección sobre el mensaje de error**: yfinance informó *"possibly delisted; no
+price data found"* cuando el problema era su propio transporte. Un mensaje de
+error que afirma una causa falsa es peor que uno genérico, porque dirige la
+investigación en la dirección equivocada. Es un argumento más a favor de que
+nuestros propios errores nombren lo que de verdad saben (ver `errores.py`).
+
+Por separado, `yf.Ticker("NVDA").splits` **agotó el tiempo de espera y devolvió
+una serie vacía**, también sin excepción. Usa un endpoint distinto al de
+precios.
+
+### Por qué es un hallazgo crítico y no una anécdota
+
+yfinance **no distingue "no hay datos" de "no pude obtener los datos"**, y
+además se autodiagnostica mal: afirma que NVIDIA podría estar excluida de
+cotización cuando cotiza con normalidad.
+
+El caso peligroso es el de las divisiones. Una serie de divisiones vacía es
+indistinguible de "esta empresa nunca dividió sus acciones". Si
+`splits.py` recibe ese vacío, concluye que no hay nada que corregir y
+**reintroduce el error de factor diez que FR-024 existe precisamente para
+evitar**. Y no fallaría nada: el panel se generaría completo, con la DD y la PD
+de esa empresa silenciosamente mal.
+
+### Decisiones que se derivan
+
+1. **Un resultado vacío o anómalamente corto es un fallo de fuente, no una
+   ausencia de datos.** `precios.py` DEBE lanzar `FuenteInaccesible` ante un
+   resultado vacío, y nunca devolverlo como válido.
+2. **Comprobación de verosimilitud obligatoria y POR EMPRESA**: comparar las
+   filas obtenidas de **cada** empresa con los días de cotización esperados de
+   la ventana (≈252 por año). Una cobertura muy inferior a lo esperado es un
+   fallo de fuente y debe abortar, no marcarse como empresa con poca historia.
+
+   **Comprobar el resultado global no sirve de nada**, y se verificó al generar
+   los fixtures: en una descarga de dos empresas, una devolvió datos y la otra
+   nada, y `DataFrame.empty` dio `False` porque la primera bastaba para que la
+   tabla no estuviera vacía. Trasladado a las 30 empresas: 29 llegan bien, una
+   vuelve vacía, el panel se genera y la DD de esa empresa es basura sin que
+   nada avise. Es exactamente el modo de fallo contra el que se diseñó esta
+   fase.
+3. **Las divisiones se obtienen del mismo endpoint que los precios**, mediante
+   `actions=True` en `download`, y no con `Ticker().splits`, que depende de un
+   endpoint distinto y menos fiable. **Verificado**: la columna `Stock Splits`
+   llega en la misma respuesta, y para NVIDIA registra el factor `10.0` con
+   fecha `2024-06-10`. La API de gráficos lo confirma en crudo:
+   `{"numerator": 10.0, "denominator": 1.0, "splitRatio": "10:1"}`.
+6. **El transporte HTTP se pasa como parámetro**: `descargar_precios` acepta
+   una sesión, porque el transporte por defecto de yfinance 1.8 falla en
+   algunos entornos (ver más arriba). El valor por defecto es una sesión de
+   `requests`, que es el único transporte verificado en los dos entornos.
+4. **Red de seguridad independiente de la fuente**: detectar en la serie de
+   precios cualquier salto entre días consecutivos superior al 40 % que no
+   tenga una división asociada, y reportarlo. Es la única defensa que no
+   depende de que la fuente nos diga la verdad sobre las divisiones.
+5. **Una sola llamada para las 30 empresas** en lugar de 30 llamadas, para
+   reducir la probabilidad de que Yahoo limite el acceso.
+
+### Detalle de implementación verificado
+
+Las columnas de `download` llegan como **índice de dos niveles**
+(`('Adj Close', 'NVDA')`) **incluso con un solo ticker**. `precios.py` debe
+contemplarlo explícitamente en lugar de asumir columnas planas.
+
+### Secuela operativa
+
+Resuelta: con la sesión de requests, los precios se descargan con normalidad
+desde ambos entornos, y **los cinco fixtures de datos reales quedaron
+generados**, incluidos `precios.csv` (54 filas, 27 por empresa) y
+`divisiones.csv` (el 10:1 de NVIDIA del 2024-06-10).
+
+A diferencia de FRED (D-08), que sigue inaccesible desde el entorno asistido,
+aquí no queda ninguna dependencia operativa pendiente.
+
+---
+
 ## D-09 — Almacenamiento y reproducibilidad
 
 **Decisión**: datos crudos tal como llegan de la fuente, datos procesados en
