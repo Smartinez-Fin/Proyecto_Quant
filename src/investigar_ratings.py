@@ -162,9 +162,24 @@ def extraer_menciones(
 
 
 def ultimo_informe(
-    cliente: ClienteSEC, cik: str, formularios: tuple[str, ...] = ("10-K",)
+    cliente: ClienteSEC,
+    cik: str,
+    formularios: tuple[str, ...] = ("10-K",),
+    antes_de: str | None = None,
 ) -> tuple[str, str, str]:
     """Localiza el informe más reciente de una empresa.
+
+    Args:
+        cliente: cliente de la SEC, que aporta el limitador.
+        cik: identificador de 10 dígitos.
+        formularios: tipos de presentación admitidos.
+        antes_de: fecha ISO. Si se indica, se devuelve el informe más reciente
+            **anterior** a esa fecha, en lugar del último.
+
+            Sirve para medir una rebaja: la calificación al inicio de la
+            ventana sale del informe de entonces, y la actual del último. Dos
+            fuentes primarias, una en cada extremo, es lo que permite
+            demostrar un movimiento de dos escalones en lugar de suponerlo.
 
     Returns:
         Una terna con el formulario, la fecha de presentación y la URL del
@@ -172,7 +187,7 @@ def ultimo_informe(
 
     Raises:
         DatoNoDisponible: si la empresa no tiene ninguna presentación de los
-            formularios pedidos.
+            formularios pedidos en el rango indicado.
     """
     codigo, cuerpo = cliente.obtener(
         config.URL_PRESENTACIONES_SEC.format(cik=cik)
@@ -193,6 +208,8 @@ def ultimo_informe(
     for i, forma in enumerate(formas):
         if forma not in formularios:
             continue
+        if antes_de and fechas[i] >= antes_de:
+            continue
         # El CIK va sin ceros a la izquierda y el expediente sin guiones, al
         # contrario que en el resto de las rutas de la SEC.
         url = config.URL_DOCUMENTO_EDGAR.format(
@@ -202,8 +219,10 @@ def ultimo_informe(
         )
         return forma, fechas[i], url
 
+    limite = f" anterior a {antes_de}" if antes_de else ""
     raise DatoNoDisponible(
-        f"no hay ninguna presentacion de tipo {formularios}", empresa=cik
+        f"no hay ninguna presentacion de tipo {formularios}{limite}",
+        empresa=cik,
     )
 
 
@@ -211,6 +230,7 @@ def investigar(
     tickers: list[str],
     cliente: ClienteSEC,
     formularios: tuple[str, ...] = ("10-K",),
+    antes_de: str | None = None,
 ) -> list[Hallazgo]:
     """Investiga las calificaciones declaradas por varias empresas.
 
@@ -223,7 +243,9 @@ def investigar(
     for ticker in tickers:
         try:
             cik = cliente.resolver_cik(ticker)
-            formulario, fecha, url = ultimo_informe(cliente, cik, formularios)
+            formulario, fecha, url = ultimo_informe(
+                cliente, cik, formularios, antes_de
+            )
             codigo, cuerpo = cliente.obtener(url)
             if codigo != 200:
                 raise DatoNoDisponible(
@@ -346,6 +368,15 @@ def main(argv: list[str] | None = None) -> int:
         default="10-K",
         help="formularios a buscar, separados por comas (por defecto 10-K)",
     )
+    parser.add_argument(
+        "--antes-de",
+        dest="antes_de",
+        help=(
+            "fecha ISO: usa el informe mas reciente ANTERIOR a esa fecha. "
+            "Sirve para leer la calificacion al inicio de la ventana y poder "
+            "medir la rebaja contra la actual"
+        ),
+    )
     args = parser.parse_args(argv)
 
     from dotenv import load_dotenv
@@ -365,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
         [t.upper() for t in args.tickers],
         cliente,
         formularios=tuple(args.formularios.split(",")),
+        antes_de=args.antes_de,
     )
     imprimir(hallazgos)
 
