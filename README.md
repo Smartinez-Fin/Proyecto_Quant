@@ -515,4 +515,4 @@ Hecho ya: `/speckit-constitution`, `/speckit-specify`, `/speckit-clarify` y
 
 **Santiago** — Estudiante de ciencia de datos con enfoque en finanzas cuantitativas.
 
-[GitHub](https://github.com/Smartinez-Fin) · [LinkedIn](https://linkedin.com/in/<tu-perfil>)
+[GitHub](https://github.com/Smartinez-Fin)
