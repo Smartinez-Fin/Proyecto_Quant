@@ -58,6 +58,28 @@ REINTENTOS_MAXIMOS: int = 4
 # Método
 # --------------------------------------------------------------------------
 
+# --------------------------------------------------------------------------
+# Composición del universo (FR-021)
+# --------------------------------------------------------------------------
+
+#: Número total de empresas del estudio.
+TAMANO_UNIVERSO: int = 30
+
+#: Empresas incluidas a propósito por haber atravesado deterioro crediticio.
+TAMANO_GRUPO_ESTRES: int = 6
+
+#: Reparto exacto del grupo base por categoría de calificación. Carga en los
+#: tramos de grado de inversión porque eso es lo que el S&P 500 contiene:
+#: exigir más empresas especulativas obligaría a forzar una cuota que el índice
+#: no tiene. Suma 24, que con las 6 de estrés completa las 30.
+REPARTO_GRUPO_BASE: dict[str, int] = {
+    "AA+": 3,
+    "A": 7,
+    "BBB": 10,
+    "BB": 3,
+    "B-": 1,
+}
+
 #: Coeficiente de la deuda de largo plazo en el punto de default KMV:
 #: D = deuda_corto + COEFICIENTE_DEUDA_LARGO × deuda_largo (FR-002).
 COEFICIENTE_DEUDA_LARGO: float = 0.5
