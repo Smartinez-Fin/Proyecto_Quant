@@ -131,6 +131,17 @@ URL_CONCEPTO_SEC: str = (
     "https://data.sec.gov/api/xbrl/companyconcept/CIK{cik}/{taxonomia}/{etiqueta}.json"
 )
 
+#: Historial de presentaciones de una empresa. Lo usa el extractor de
+#: calificaciones para localizar su último informe anual.
+URL_PRESENTACIONES_SEC: str = "https://data.sec.gov/submissions/CIK{cik}.json"
+
+#: Plantilla del documento principal de una presentación en el archivo de
+#: EDGAR. El CIK va **sin** ceros a la izquierda y el número de expediente
+#: **sin** guiones, al contrario que en las demás rutas de la SEC.
+URL_DOCUMENTO_EDGAR: str = (
+    "https://www.sec.gov/Archives/edgar/data/{cik}/{expediente}/{documento}"
+)
+
 #: Serie de la tasa libre de riesgo a un año. Formato real verificado en D-11:
 #: cabecera `observation_date,DGS1`, fechas ISO, valores en porcentaje y días
 #: sin publicación como **cadena vacía**.

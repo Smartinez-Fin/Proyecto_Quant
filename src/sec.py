@@ -143,6 +143,17 @@ class ClienteSEC:
             "se agotaron los reintentos", cuando=url
         )
 
+    def obtener(self, url: str) -> tuple[int, bytes]:
+        """Pide cualquier URL de la SEC respetando el límite y los reintentos.
+
+        Existe para que otros módulos que consulten la SEC —como el extractor
+        de calificaciones— pasen por **el mismo limitador** en lugar de abrir
+        su propio canal. Si cada módulo pidiera por su cuenta, el límite de 10
+        peticiones por segundo se incumpliría sin que nadie lo notara
+        (FR-010).
+        """
+        return self._pedir(url)
+
     # -- Identificadores ---------------------------------------------------
 
     def resolver_cik(self, ticker: str) -> str:
