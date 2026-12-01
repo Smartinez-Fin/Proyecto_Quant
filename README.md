@@ -254,6 +254,8 @@ streamlit run app/streamlit_app.py
 
 - [x] Fase 0 — estructura del proyecto, entorno virtual y git
 - [ ] Fase 1 — descarga de datos (30 empresas, distintos ratings)
+  — *código terminado y verificado; pendiente recopilar los ratings y fijar el
+  universo*
 - [ ] Fase 2 — modelo Merton/KMV con tests
 - [ ] Fase 3 — análisis vs ratings y eventos de estrés
 - [ ] Fase 4 — dashboard Streamlit y README final
@@ -265,17 +267,25 @@ streamlit run app/streamlit_app.py
 > Sección para retomar el proyecto en un computador nuevo. Se actualiza al
 > cerrar cada sesión de trabajo. Se reemplazará por un resumen corto en la fase 4.
 
-### Estado actual (2026-11-30)
+### Estado actual (2026-12-01)
 
-**Fase 1 implementada y funcionando de punta a punta. Falta el universo
-definitivo.**
+**El código de la fase 1 está completo, fusionado en `main` y funcionando de
+punta a punta. Falta el universo definitivo, que es trabajo de recopilación.**
 
 | | |
 |---|---|
-| Rama de trabajo | `fase-1-implementacion` |
+| Rama | `main`, con la fase 1 fusionada (PR #6 y #7) |
 | Tests | **194** en la suite normal, más 4 de integración marcadas `red` |
 | Módulos de `src/` | config, errores, modelos, entradas, sec, precios, tasas, vigencia, splits, panel, cobertura, data, investigar_ratings |
 | Ejecución real verificada | 3 empresas, 3.759 filas de panel, cobertura del 100 %, **cero violaciones del principio I** |
+| Repositorio | **Público a propósito**: es un proyecto de portafolio |
+
+Los 194 tests se verificaron **desde `main` recién sincronizada**, lo que
+descarta el riesgo real de que algún fixture hubiera quedado fuera de un
+commit y el repositorio no funcionara para quien lo clonara.
+
+Nada sensible está versionado: `.env`, `data/` y `.venv` quedan fuera, y los
+commits usan el correo privado `@users.noreply.github.com`.
 
 **La tubería completa funciona.** `python -m src.data --empresas NVDA,KO,T`
 descarga, ensambla y produce el panel, el informe de cobertura y el
@@ -481,17 +491,33 @@ Notas:
 
 ### Siguiente paso
 
-Hecho ya: `/speckit-constitution`, `/speckit-specify`, `/speckit-clarify` y
-`/speckit-plan` de la fase 1. Lo que queda:
+El flujo de Spec Kit de la fase 1 está completo: constitución, especificación,
+aclaraciones, plan, tareas e implementación. **26 de las 38 tareas hechas, y
+todo el código.** Lo que queda no es programable:
 
-1. **`/speckit-tasks`**: convertir el plan en tareas ordenadas con sus
-   dependencias.
-2. **Trabajo manual, pasos 2 y 3 del plan**: recopilar los ratings con su
-   fuente y fecha de consulta, y a partir de ellos fijar el universo de 30
-   empresas. No es automatizable: FR-022 exige fuente pública citable.
-3. **`/speckit-implement`**: escribir el código siguiendo el orden del plan.
-4. Al cerrar la fase: `pytest` completo, actualizar esta bitácora y abrir el
-   pull request a `main`.
+1. **T007 — Recopilar los ratings.** Cada registro necesita fuente pública
+   citable y fecha de consulta (FR-022), así que no se puede automatizar.
+   - Las **6 empresas del grupo de estrés ya están documentadas** con dos
+     fuentes primarias cada una: VFC, WHR, MMM, SWK, EL e INTC.
+   - Para las 24 del grupo base, la herramienta de apoyo extrae las
+     calificaciones del 10-K con la URL del expediente:
+     ```powershell
+     python -m src.investigar_ratings CVS KO PG JNJ --csv borrador.csv
+     ```
+     Deja vacías a propósito las columnas que exigen juicio humano: hay que
+     leer el fragmento y decidir.
+2. **T008 — Fijar el universo** en `datos_entrada/universo.csv`: 24 del grupo
+   base con reparto 3/7/10/3/1 y las 6 de estrés. La validación de
+   `src/entradas.py` comprueba el reparto, la identidad de cada ticker contra
+   el regulador y la exclusión de financieras por su código SIC.
+3. **Confirmar FRED** desde esta máquina, porque no es accesible desde el
+   entorno asistido: `pytest -m red tests/test_tasas.py`.
+4. **Cerrar la fase**: `python -m src.data` con el universo completo, revisar
+   el informe de cobertura y validar la reproducibilidad (escenario 5 del
+   quickstart).
+
+Después, la **fase 2** ya tiene todo lo que necesita: el panel diario con `E`,
+`D`, `r_anual` y la serie ajustada con la que calcular `σ_E`.
 
 ## Próximos pasos
 
