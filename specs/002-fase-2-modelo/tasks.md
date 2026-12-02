@@ -257,7 +257,95 @@ comparten una sola re-descarga.
 **Punto de control**: el panel ya es digno de confianza. Hasta aquí, cualquier
 número de la fase 2 sobre datos reales habría sido ficción.
 
-### Decisión pendiente del usuario: qué hacer con DE (Deere)
+### RESUELTO: DE queda fuera y entra PFE
+
+El usuario decidió excluir DE, por el mismo criterio que GM y Ford. La sustituta
+se eligió **al revés de como entró DE**: comprobando primero que sus datos
+sirven y solo después documentando su calificación.
+
+Se probaron ocho candidatas de tramo A, todas no financieras y sin filial
+financiera cautiva —lo que descartó de entrada a Caterpillar, con Cat Financial,
+y a PACCAR, con PACCAR Financial—. El filtro de datos eliminó dos:
+
+- **ITW** alterna entre `DebtCurrent` y `ShortTermBorrowings + CommercialPaper`
+  **dentro de la ventana**, con saltos de valor del 34 %, el 162 % y el 45 %.
+  Produciría eventos de crédito falsos en el periodo de estudio.
+- **APD** cambia de etiqueta catorce veces, con saltos de hasta el 16 %, y llega
+  a 417 días de antigüedad, a trece del umbral.
+
+El filtro de fuente primaria eliminó cinco más: **EMR, UNP, TXN, DHR, TMO, WM y
+ACN no publican su propia calificación en el 10-K**. Y dos aparentes aciertos
+eran falsos positivos que el extractor detecta pero que no son la calificación
+de la empresa: el `AA-` de UNP es la calificación media de su **cartera de
+pensiones**, y el `A-` de GILD es el mínimo exigido a sus **contrapartes de
+derivados**. Sin leer el contexto, cualquiera de los dos habría entrado como
+dato bueno.
+
+Quedaron tres con cita literal en su 10-K: ECL (A-/A3/A-), BMY (A/A2) y
+PFE (A/A2). Se eligió **PFE**:
+
+| | ECL | BMY | **PFE** |
+|---|---|---|---|
+| Avisos del cliente | 10 (todos de 2008-2012) | 6 | **1** |
+| Antigüedad máxima | 147 d | 136 d | 150 d |
+| Días cubiertos | 1826/1826 | 1826/1826 | 1826/1826 |
+| Calentamiento desde 2020-11 | 269 días | 269 días | 269 días |
+| `D/E` | 0,084 | 0,180 | **0,209** |
+
+Razones de la elección, por orden:
+
+1. **Los datos más limpios de todas las candidatas**: un solo aviso.
+2. **Aporta un sector que el universo no tenía**: farmacéutico (SIC 2834). ECL
+   es SIC 2840, la misma familia que EL y PG, así que aportaba menos variedad.
+3. **Su apalancamiento de 0,209 ocupa casi el hueco que deja DE** (0,247), de
+   modo que el espectro de apalancamiento del universo no se abre un agujero.
+4. **Es un caso de prueba de FR-017 incorporado**: PFE cayó un 33,5 % en la
+   ventana y un 41,4 % desde su máximo, con mínimo en 19,18 frente a un pico de
+   46,74, **y su calificación siguió en A/A2**. Es exactamente la configuración
+   en la que la deriva estimada dispara la probabilidad de default sin que el
+   crédito se haya deteriorado, que es lo que justifica publicar también la
+   medida con `μ = r`.
+
+La calificación de PFE está documentada **en los dos extremos de la ventana**,
+como el grupo de estrés: su 10-K de 2021-02-25, el vigente al empezar el
+estudio, dice `A+` y `A2`, y el de 2026-02-26 dice `A` y `A2`. S&P la bajó un
+escalón dentro de la ventana y Moody's no la movió, así que sus filas llevan
+`rebaja` y `sin_cambios` respectivamente, y no se le atribuye una estabilidad
+que no tuvo. Un escalón está muy por debajo del criterio del grupo de estrés, de
+modo que sigue siendo una empresa base.
+
+- [X] T030b Sustituir DE por PFE en `datos_entrada/universo.csv` y
+      `datos_entrada/ratings.csv`, con sus cuatro filas de calificación y las
+      dos URL de fuente primaria. `entradas.cargar_y_validar` pasa: 30 empresas,
+      reparto 3/7/11/2/1 intacto y grupo de estrés sin tocar
+
+### Defecto de procedencia encontrado al hacer esto
+
+`investigar_ratings.ultimo_informe` **solo lee `filings.recent`** de la API de
+presentaciones de la SEC, que cubre aproximadamente el último millar de
+documentos. Los 10-K anteriores viven en los archivos paginados que la propia
+respuesta lista en `filings.files`, y la función no los recorre: pedirle el 10-K
+de PFE anterior a 2021-11-25 falla con `DatoNoDisponible`.
+
+La consecuencia alcanza a datos ya versionados. Las filas de calificación **al
+inicio de la ventana** del grupo de estrés —VFC, MMM, SWK, EL y WHR— se
+generaron con `url or r["url"]`, donde `r["url"]` es el 10-K **más reciente** de
+la empresa. Es decir: **nueve filas citan como fuente un documento que no
+contiene la calificación que afirman**, porque el documento es de 2025 o 2026 y
+la calificación es de 2021 o 2022.
+
+No es un dato falso: las calificaciones pueden ser correctas. Es una **cita que
+no sostiene lo que afirma**, que para el principio III es igual de grave, y es
+el mismo tipo de defecto que la deuda congelada: una fuente que parece válida y
+no lo es.
+
+- [ ] T030c Ampliar `investigar_ratings.ultimo_informe` para recorrer los
+      archivos paginados de `filings.files`, y rehacer con el 10-K correcto las
+      nueve filas de inicio de ventana del grupo de estrés. El script del
+      scratchpad ya demuestra que la paginación funciona: encontró 31 informes
+      10-K de PFE, 26 anteriores a 2021-11-25
+
+### Decisión ya resuelta: qué pasaba con DE (Deere)
 
 T017 encontró que Deere **no publica ningún saldo consolidado de deuda a largo
 plazo** como hecho XBRL simple: `LongTermDebtNoncurrent` se corta en mayo de
@@ -274,9 +362,8 @@ universo en la fase 1: su deuda es cartera de crédito de una filial financiera 
 el modelo estructural pierde sentido. Si ese criterio se aplicó a GM y Ford, la
 coherencia pide aplicarlo también a DE.
 
-Opciones: excluir DE y sustituirla por otra empresa de tramo A, o conservarla
-aceptando que su punto de default queda sin la deuda a largo plazo. No se decide
-sin el usuario, porque cambia la composición del universo.
+El usuario eligió excluirla. Entra PFE en su lugar, con el proceso de selección
+descrito arriba.
 
 ---
 
@@ -496,10 +583,9 @@ diagnóstico y la 3 añade dos columnas. Se pueden entregar por separado.
 - **56 tareas**, de las que **21 están hechas**: T001 a T021, salvo T022 que
   está a tres cuartos. La fase 2 fundacional (matemática) está **completa y
   validada**, y el arreglo de la selección de etiquetas también
-- **DE queda excluida del universo** por decisión del usuario, por el mismo
-  criterio que GM y Ford. Pendiente: quitarla de `datos_entrada/universo.csv` y
-  `datos_entrada/ratings.csv`, y documentar una sustituta de tramo A con su
-  fuente primaria
+- **DE queda excluida y entra PFE** (T030b, hecho), por el mismo criterio que GM
+  y Ford. Apareció además un defecto de procedencia en nueve filas del grupo de
+  estrés, pendiente en T030c
 - Las tareas de la fase 2b van en **rama nueva de la fase 1**, no en
   `fase-2-modelo`
 - El orden T008 antes de T009 no es un detalle: el caso de referencia de la
