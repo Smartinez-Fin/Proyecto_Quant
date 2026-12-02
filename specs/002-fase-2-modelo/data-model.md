@@ -282,8 +282,8 @@ en D-01.
 
 | Salida esperada | Valor exacto | Tolerancia de la prueba |
 |---|---|---|
-| `DD` | `1.015717756571052` | `1e-9` |
-| `PD` | `0.154894...` | `1e-9` |
+| `DD` | `1.0157177565710487` | `1e-9` |
+| `PD` | `0.15488190493561182` | `1e-9` |
 
 Segunda afirmación de la misma prueba: el valor redondeado reproduce el
 `DD ≈ 1.0` y el `PD ≈ 15 %` que declara la constitución. La prueba es estricta

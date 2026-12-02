@@ -35,6 +35,7 @@ from src import config
 from src.cobertura import calcular_cobertura, resumen
 from src.entradas import cargar_y_validar
 from src.errores import ConfiguracionInvalida, ErrorDeDatos
+from src.escritura import escribir_atomico
 from src.modelos import Hecho, hechos_desde_respuesta
 from src.panel import construir_panel
 from src.precios import descargar_precios, saltos_sin_division
@@ -48,22 +49,6 @@ ETAPAS = ("entradas", "sec", "precios", "tasas", "panel", "cobertura")
 # --------------------------------------------------------------------------
 # Persistencia
 # --------------------------------------------------------------------------
-
-
-def escribir_atomico(tabla: pd.DataFrame, ruta: Path) -> None:
-    """Escribe una tabla sin dejar nunca un archivo a medias.
-
-    Se escribe en un temporal y se renombra, que en el mismo sistema de
-    archivos es una operación atómica. Si el proceso muere a mitad, el archivo
-    anterior sigue intacto y no aparece uno nuevo incompleto (FR-018).
-    """
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    temporal = ruta.with_name(ruta.name + ".tmp")
-    if ruta.suffix == ".parquet":
-        tabla.to_parquet(temporal, index=False)
-    else:
-        tabla.to_csv(temporal, index=False, encoding="utf-8")
-    os.replace(temporal, ruta)
 
 
 def _guardar_crudo(contenido: bytes, ruta: Path) -> None:

@@ -30,8 +30,8 @@ pytest tests/test_formulas.py -v -k referencia
 **Qué se espera**
 
 ```text
-DD = 1.015717756571052   (tolerancia 1e-9)
-PD = 0.154894...         (tolerancia 1e-9)
+DD = 1.0157177565710487   (tolerancia 1e-9)
+PD = 0.15488190493561182         (tolerancia 1e-9)
 ```
 
 Y una segunda afirmación de que esos valores redondeados dan el `DD ≈ 1.0` y el
@@ -39,7 +39,7 @@ Y una segunda afirmación de que esos valores redondeados dan el `DD ≈ 1.0` y 
 
 **Si falla**: hay un error de signo o de unidades en las fórmulas. No seguir.
 
-**Ojo con la tolerancia**: la prueba compara contra `1.015717756571052`, no
+**Ojo con la tolerancia**: la prueba compara contra `1.0157177565710487`, no
 contra `1.0`. El `1.0` de la constitución es ese valor redondeado a una cifra;
 exigir que el cálculo dé `1.0 ± 0.01` sería un criterio imposible de cumplir
 (ver D-01 en [research.md](research.md)).

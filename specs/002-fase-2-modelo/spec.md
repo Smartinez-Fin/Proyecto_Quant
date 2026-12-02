@@ -44,6 +44,28 @@ produjo la fase 1."
   La diferencia entre ambas es en sí misma informativa y evita elegir a ciegas.
   Queda en FR-017.
 
+### Sesión 2026-12-02, tras la planificación
+
+Cuatro decisiones tomadas al revisar el plan, con el detalle en
+[research.md](research.md):
+
+- P: ¿Se autoriza arreglar la obsolescencia de la deuda del panel? → R: **Sí**.
+  El panel usa la deuda a largo plazo de 2010 para FedEx y la de 2012 para
+  Estée Lauder presentándolas como vigentes; 30 de las 60 series de deuda se
+  congelan en algún momento. Es un defecto de la fase 1 que invalidaría los
+  resultados de esta, y su arreglo es la primera tarea (D-14).
+- P: ¿Cómo se mide la tolerancia del caso de referencia? → R: contra el valor
+  analítico exacto `1.0157177565710487`, no contra el `1.0` redondeado de la
+  constitución. SC-001 reformulado (D-01).
+- P: ¿Las reorganizaciones societarias se declaran solo en el calentamiento? →
+  R: **en toda la ventana**, porque una escisión dentro del periodo de estudio
+  contamina la volatilidad los 252 días siguientes exactamente igual. El caso
+  concreto es MMM, que escindió Solventum en abril de 2024 y pertenece al grupo
+  de estrés. FR-026 generalizado y añadido FR-027 (D-11).
+- P: ¿El arreglo de la deuda y la extensión del panel van juntos? → R: **sí**,
+  en una sola rama de la fase 1, porque tocan los mismos tres archivos y así la
+  descarga se hace una vez (D-12, D-14).
+
 ## Escenarios de uso y pruebas *(obligatorio)*
 
 ### Historia 1 — Serie diaria de distancia al default (Prioridad: P1)
@@ -263,11 +285,19 @@ deriva estimada las separa.
   distinguibles de las del estudio, y las métricas de cobertura de la fase 1
   DEBEN seguir calculándose únicamente sobre la ventana del estudio.
 - **FR-026**: El diagnóstico DEBE declarar, por empresa, la primera fecha con
-  ventana de estimación completa y si ese periodo de calentamiento abarca una
-  **reorganización societaria conocida** que haga que los precios previos
-  correspondan a un perímetro distinto del actual. No es un caso que se pueda
-  corregir con datos; DEBE quedar declarado para que el analista lo tenga en
-  cuenta al leer los primeros meses de esa empresa.
+  ventana de estimación completa y **todas las reorganizaciones societarias
+  conocidas que caigan dentro de alguna de sus ventanas de estimación**, sean del
+  periodo de calentamiento o del periodo de estudio. Una reorganización hace que
+  los precios previos a ella correspondan a un perímetro distinto, de modo que la
+  volatilidad estimada durante los 252 días siguientes mezcla dos empresas. No es
+  un caso que se pueda corregir con datos; DEBE quedar declarado para que el
+  analista no lea como deterioro crediticio lo que es un cambio de perímetro.
+- **FR-027**: Las reorganizaciones societarias DEBEN recogerse en un archivo de
+  entrada manual versionado, con su fuente pública citada y su fecha de consulta,
+  con el mismo tratamiento que las calificaciones crediticias de la fase 1. Un
+  archivo sin ninguna reorganización declarada es un estado válido, pero el
+  diagnóstico DEBE dejar constancia de que no había ninguna, para que no se
+  confunda con «ninguna empresa tuvo reorganizaciones».
 
 ### Entidades clave
 
@@ -290,7 +320,13 @@ deriva estimada las separa.
 ### Resultados medibles
 
 - **SC-001**: El caso de referencia de la constitución se reproduce con un error
-  menor que una centésima en la distancia al default.
+  menor que `1e-9` **frente a su valor analítico exacto**: distancia al default
+  `1.0157177565710487` y probabilidad de default `0.15488190493561182`. La tolerancia se
+  mide contra ese valor y no contra el `DD ≈ 1.0` que declara la constitución,
+  que es el mismo número redondeado a una cifra significativa; exigir
+  `1.0 ± 0.01` sería un criterio imposible de cumplir. La misma prueba comprueba
+  además que el valor exacto, redondeado, reproduce el `1.0` y el `15 %` del
+  documento.
 - **SC-002**: En el 100 % de las filas publicadas, el valor de activos reproduce
   el patrimonio observado con un error relativo inferior a la tolerancia del
   método.

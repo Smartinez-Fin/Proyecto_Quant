@@ -1,0 +1,438 @@
+# Tareas — Fase 2: Modelo Merton/KMV
+
+**Entrada**: documentos de diseño en `specs/002-fase-2-modelo/`
+
+**Requisitos previos**: [plan.md](plan.md), [spec.md](spec.md),
+[research.md](research.md), [data-model.md](data-model.md),
+[contracts/](contracts/), [quickstart.md](quickstart.md)
+
+**Pruebas**: **obligatorias**. La constitución exige que cada fórmula del modelo
+tenga al menos un test con valores conocidos y que los casos límite estén
+cubiertos. No son opcionales en este proyecto.
+
+**Organización**: las tareas van agrupadas por historia de usuario, salvo las
+fundacionales, que bloquean a todas.
+
+## Formato: `[ID] [P?] [Historia] Descripción`
+
+- **[P]**: se puede hacer en paralelo (archivos distintos, sin dependencias)
+- **[US1]**, **[US2]**, **[US3]**: historia de usuario a la que sirve
+- Cada tarea indica la ruta exacta del archivo
+
+## Convención de rutas
+
+Proyecto único: `src/` y `tests/` en la raíz del repositorio, todo plano sin
+subpaquetes (constitución v1.1.0).
+
+---
+
+## Fase 1: Preparación
+
+**Propósito**: abrir las puertas que la constitución impone antes de escribir
+código de cálculo.
+
+- [X] T001 Documentar en `README.md`, sección «Metodología», las tres
+      desviaciones del principio II: la segunda distancia al default con `μ = r`,
+      la cadencia diaria de re-estimación frente a la mensual de Vassalou & Xing,
+      y el alcance de 6 años de datos con periodo de estudio de 5
+- [X] T002 Reformular SC-001 en `specs/002-fase-2-modelo/spec.md` para medir
+      contra el valor analítico exacto `1.0157177565710487`, y generalizar FR-026
+      a las reorganizaciones de toda la ventana añadiendo FR-027
+- [X] T003 Añadir a `src/config.py` las doce constantes nuevas listadas en
+      [research.md](research.md), sección «Resumen de constantes nuevas»:
+      `HORIZONTE_ANIOS`, `DIAS_COTIZACION_ANIO`, `VENTANA_VOLATILIDAD`,
+      `TOLERANCIA_SIGMA`, `TOLERANCIA_INVERSION`, `ITERACIONES_MAXIMAS_SIGMA`,
+      `UMBRAL_VOLATILIDAD_MINIMA`, `FRACCION_MAXIMA_NO_CONVERGIDA`,
+      `VENTANA_INICIO_CALCULO`, y las tres de rutas de archivo. Sin lógica:
+      `config.py` solo declara constantes
+
+---
+
+## Fase 2: Fundacional — matemática del modelo (bloquea todo)
+
+**Propósito**: las fórmulas y la iteración, que son lo único que todas las
+historias necesitan.
+
+**No está bloqueada por el arreglo de datos de la fase 2b**: su criterio de
+validación es el caso de referencia de la constitución y no depende del panel.
+Es por donde hay que empezar.
+
+- [X] T004 [P] Crear `src/escritura.py` con `escribir_atomico`, moviéndolo desde
+      `src/data.py`, y dejar en `data.py` el import correspondiente. Motivo en
+      [contracts/api_publica.md](contracts/api_publica.md): si `merton.py` lo
+      importara de `data.py`, `import src.merton` arrastraría yfinance y todo el
+      orquestador de descarga
+- [X] T005 Implementar en `src/formulas.py` el alias `FloatArray` y las funciones
+      `patrimonio_merton`, `delta_merton` y `cotas_valor_activos`, según las
+      firmas de [contracts/api_publica.md](contracts/api_publica.md). Las cotas
+      son `V ∈ [E, E + D·e^{−rT}]` y no dependen de `σ_V`, así que valen en toda
+      iteración
+- [X] T006 Implementar en `src/formulas.py` la función
+      `resolver_valor_activos` con Newton-Raphson salvaguardado y vectorizado:
+      paso de Newton con derivada `N(d₁)`, y paso de bisección dentro de las
+      cotas cuando el candidato se sale del intervalo o no reduce el residuo.
+      Tolerancia `TOLERANCIA_INVERSION` (`1e-10` relativa). Devuelve
+      `(valores, residuos)`. Ver D-02 en [research.md](research.md)
+- [X] T007 Implementar en `src/formulas.py` las funciones
+      `distancia_al_default` y `probabilidad_default`. La distancia PUEDE ser
+      negativa y eso no es un error; lanza **`ValueError`** cuando
+      `σ_V < UMBRAL_VOLATILIDAD_MINIMA` o `D <= 0`. Es `ValueError` y no
+      `ValorImposible` porque las excepciones de `src/errores.py` se niegan a
+      construirse sin empresa ni fecha, y este módulo no conoce ninguna de las
+      dos; el contexto lo tiene `merton.py`, que además trata esos casos como
+      días descartados con su motivo. Restricciones de campo en
+      [data-model.md](data-model.md), `Estimación diaria.sigma_V`,
+      `Estimación diaria.D` y `Estimación diaria.DD`
+- [X] T008 Escribir en `tests/test_formulas.py` **primero** la prueba del caso de
+      referencia: `V=100`, `D=80`, `σ_V=0.20`, `μ=0`, `T=1` →
+      `DD = 1.0157177565710487` y `PD = 0.15488190493561182`, con tolerancia `1e-9`, más
+      una segunda afirmación de que esos valores redondeados reproducen el
+      `DD ≈ 1.0` y el `PD ≈ 15 %` de la constitución. Valores en
+      [data-model.md](data-model.md), entidad «Caso de referencia»
+- [X] T009 [P] Ampliar `tests/test_formulas.py` con los casos límite: monotonía
+      estricta de `patrimonio_merton` en `V`; `resolver_valor_activos` devolviendo
+      `V` dentro de las cotas; verificación por sustitución con error relativo
+      `< 1e-10`; `V < D` devolviendo distancia **negativa** sin lanzar nada;
+      `σ_V = 0` y `D = 0` lanzando `ValorImposible`; tasa negativa admitida sin
+      error; y `probabilidad_default` estrictamente decreciente y siempre `> 0`
+- [X] T010 [P] Añadir a `tests/test_formulas.py` la prueba de robustez con `V`
+      muy por debajo de `D`, donde `N(d₁)` se anula por desbordamiento y Newton
+      puro dividiría por cero. Es el caso de NCLH y VFC, no el de Walmart, y es
+      la razón de que el solucionador sea salvaguardado
+- [ ] T011 Implementar `src/volatilidad.py` con `indices_ventana`,
+      `saltos_de_cotizacion`, `log_retornos`, `volatilidad_anualizada` y
+      `deriva_anualizada`. La ventana es `[t−252, t]` en observaciones, da 252
+      retornos, y **ninguna fecha puede ser posterior a `t`**. Cada función
+      declara en su docstring qué fecha usa como referencia temporal, como exige
+      el principio I. Ver D-04, D-05 y D-06 en [research.md](research.md)
+- [ ] T012 [P] Escribir `tests/test_volatilidad.py`: la ventana devuelve 253
+      observaciones terminando en `fecha_fin`; devuelve `None` con menos de 252
+      retornos previos en lugar de una ventana corta; la anualización usa 252 y
+      no 365; y un retorno que abarca 3 días entra dividido por `√3` en la
+      volatilidad y por `3` en la media. Restricciones en
+      [data-model.md](data-model.md), `Ventana de estimación.fechas`
+- [ ] T013 Ejecutar la **prueba de mutación obligatoria** de SC-011: desplazar un
+      día hacia el futuro el límite superior de la rebanada en
+      `volatilidad.indices_ventana`, correr `pytest tests/test_volatilidad.py`,
+      comprobar que **fallan** pruebas, deshacer el cambio y confirmar que vuelve
+      a pasar todo. Anotar el número de fallos en el README, igual que se hizo en
+      la fase 1 con `vigencia.py` y `splits.py`. Añadir `src.volatilidad` a la
+      tupla `MODULOS_SIN_EFECTOS` de `tests/test_formulas.py`
+- [ ] T014 Implementar `src/iteracion.py` con la NamedTuple `ResultadoIteracion`,
+      la función `sigma_inicial` (`σ_E·E/(E+D)` con `E` y `D` del día estimado,
+      D-10) y `iterar_vassalou_xing`. Al agotar `ITERACIONES_MAXIMAS_SIGMA`
+      devuelve `convergio=False` y `sigma_v=nan`, **nunca** la última
+      aproximación. Campos y reglas en [data-model.md](data-model.md), entidad
+      «Resultado de iteración». Añadir `src.iteracion` a la tupla
+      `MODULOS_SIN_EFECTOS` de `tests/test_formulas.py`
+- [ ] T015 [P] Escribir `tests/test_iteracion.py`: la iteración converge y
+      `variacion_final < 1e-4`; una serie construida para no converger devuelve
+      `convergio=False` y `sigma_v=nan`; `residuo_maximo < 1e-10` cuando
+      converge; `valores >= patrimonio` y `valores <= patrimonio + D·e^{−rT}` en
+      todo elemento; y dos llamadas con los mismos datos dan resultados idénticos
+      bit a bit
+- [X] T016 [P] Añadir a `tests/test_formulas.py` la prueba de que importar los
+      módulos de la fase no descarga, no escribe y no imprime (FR-022), y que
+      ninguno arrastra yfinance. Hecho para `src.formulas` y `src.escritura`;
+      T011 y T014 deben añadirse a la tupla `MODULOS_SIN_EFECTOS`
+
+**Punto de control**: la matemática está validada contra el caso de referencia de
+la constitución. Sin esto, nada de lo que sigue tiene valor.
+
+---
+
+## Fase 2b: Fundacional — arreglo de los datos de la fase 1 (bloquea los resultados)
+
+**Propósito**: el panel actual arrastra deuda congelada —la de 2010 para FedEx y
+la de 2012 para Estée Lauder— y produciría distancias al default que son ficción.
+Ver D-14 en [research.md](research.md).
+
+**Rama**: todas estas tareas van en una **rama nueva de la fase 1**, no en
+`fase-2-modelo`, y se agrupan juntas porque tocan los mismos tres archivos y
+comparten una sola re-descarga.
+
+- [ ] T017 Escribir un script de apoyo en el scratchpad que enumere con
+      `companyfacts` todas las etiquetas de deuda que **realmente** usan MDT y
+      DE, que hoy devuelven cero periodos en las siete etiquetas probadas. Sin
+      este inventario no se sabe qué añadir a `config.ETIQUETAS`
+- [ ] T018 Ampliar `config.ETIQUETAS` con las etiquetas que T017 encuentre para
+      MDT y DE, manteniendo el orden de prioridad por fiabilidad del concepto
+- [ ] T019 Cambiar en `src/sec.py` la selección de cadena de **una cadena por
+      empresa** a **respaldo por periodo**: para cada `end`, usar la primera
+      cadena de la lista de prioridad que tenga un hecho para ese periodo.
+      Sustituye a `_dias_cubiertos`, que mide alcance y no densidad y por eso
+      puntuaba la ventana completa de FedEx con un hueco de quince años en medio
+- [ ] T020 Añadir en `src/sec.py` el aviso de **cambio de etiqueta con salto**:
+      cuando dos periodos consecutivos usan etiquetas distintas y el valor salta
+      más de un umbral, registrarlo. Mezclar `LongTermDebtNoncurrent` con
+      `LongTermDebtAndCapitalLeaseObligations` introduce los arrendamientos
+      financieros, y ese salto parecería un evento de deuda sin serlo. Mismo
+      patrón que `splits.saltos_sospechosos`
+- [ ] T021 Añadir a `src/cobertura.py` la columna `antiguedad_maxima_deuda`, que
+      mide día a día `fecha − end` del hecho vigente, y un umbral de aptitud por
+      encima de ~430 días (el grupo de ~400-420 días es legítimo: empresas que
+      solo publican ese dato en el 10-K anual). **Es la defensa que faltaba**: la
+      que distingue «no hay dato» de «el dato está congelado»
+- [ ] T022 [P] Escribir en `tests/test_sec.py` y `tests/test_cobertura.py` las
+      pruebas del arreglo: una cadena con hecho al principio y al final pero
+      hueco en medio **no** debe ganar frente a una densa; el respaldo por
+      periodo elige correctamente cuando una empresa cambia de etiqueta a mitad
+      del periodo (caso KO); y `antiguedad_maxima_deuda` detecta una serie
+      congelada que la cobertura antigua daba por completa
+- [ ] T023 Añadir `VENTANA_INICIO_CALCULO = date(2020, 11, 1)` a `src/config.py`
+      sin tocar `VENTANA_INICIO` ni `VENTANA_FIN`, que siguen definiendo la
+      ventana del estudio (FR-025, D-12)
+- [ ] T024 Ampliar `src/panel.py`: construir el panel desde
+      `VENTANA_INICIO_CALCULO` y añadir la columna booleana
+      `en_ventana_estudio`, verdadera cuando `fecha >= VENTANA_INICIO`. La
+      invariante del principio I (`filed <= fecha`) sigue validándose también en
+      las filas de calentamiento. Campo en [data-model.md](data-model.md),
+      `Panel diario extendido.en_ventana_estudio`
+- [ ] T025 Restringir `src/cobertura.py` para medir **solo** sobre las filas con
+      `en_ventana_estudio` verdadero, de modo que la extensión no altere el
+      informe de cobertura
+- [ ] T026 Pasar la fecha de inicio de cálculo desde `src/data.py` a `precios.py`
+      y `panel.py`, y registrar `VENTANA_INICIO_CALCULO` en
+      `data/manifiesto.json` para que quede trazable con qué alcance se generó
+      cada panel
+- [ ] T027 [P] Actualizar `tests/test_panel.py` y `tests/test_cobertura.py` con
+      la **invariante de regresión de la extensión**: las filas con
+      `en_ventana_estudio` verdadero deben seguir siendo **37.590** y el recuento
+      de días por ticker no debe cambiar. Esta invariante es distinta de la de la
+      deuda: los valores de `D` **sí** van a cambiar, y eso se valida contra los
+      10-K, no contra el resultado anterior
+- [ ] T028 Ejecutar `python -m src.data --forzar` y verificar las tres cosas: que
+      el panel va de 2020-11-02 a 2026-11-23 con ~45.600 filas y 37.590 de
+      estudio, que ninguna empresa supera ~430 días de antigüedad de deuda, y que
+      el apalancamiento de FDX pasa de 1,9 % a ~19 %. Contrastar a mano los
+      valores nuevos de deuda de FDX, EL, MDT, CVX, DE y KO contra sus 10-K
+- [ ] T029 Abrir pull request de la rama de la fase 1 con el arreglo y la
+      extensión, documentando en el cuerpo la medición de antigüedad antes y
+      después
+
+**Punto de control**: el panel ya es digno de confianza. Hasta aquí, cualquier
+número de la fase 2 sobre datos reales habría sido ficción.
+
+---
+
+## Fase 3: Historia 1 — Serie diaria de distancia al default (P1) 🎯 MVP
+
+**Objetivo**: para cada empresa y cada día del estudio, el valor de los activos,
+su volatilidad, la distancia al default y la probabilidad asociada.
+
+**Prueba independiente**: estimar dos empresas con apalancamiento muy distinto
+—`EL` con `D/E` mediano de 0,018 y `UAL` con 0,97— y comprobar que la distancia
+al default de `EL` sale **claramente mayor**.
+
+- [ ] T030 [US1] Implementar `merton.cargar_panel` en `src/merton.py` con la
+      validación completa del esquema: las 13 columnas con sus dtypes,
+      `filed_deuda <= fecha` y `filed_acciones <= fecha` en el 100 % de las
+      filas, sin duplicados de `(fecha, ticker)`, y **252 retornos previos
+      disponibles** para el primer día del estudio de cada ticker. Lanza
+      `ConfiguracionInvalida` en lugar de producir una serie incompleta en
+      silencio. Reglas en [contracts/esquemas_datos.md](contracts/esquemas_datos.md)
+- [ ] T031 [US1] Declarar en `src/merton.py` las constantes de esquema
+      `COLUMNAS_DD`, `COLUMNAS_DESCARTE`, `COLUMNAS_RESUMEN` y el catálogo
+      cerrado `MOTIVOS`, más la NamedTuple `ResultadoMerton`. Catálogo en
+      [data-model.md](data-model.md), entidad «Descarte diario»
+- [ ] T032 [US1] Implementar `merton.estimar_empresa` en `src/merton.py`:
+      recorrer los días con `en_ventana_estudio` verdadero, construir la ventana
+      con `volatilidad.indices_ventana`, calcular `σ_E`, llamar a
+      `iteracion.iterar_vassalou_xing` y producir la fila. Solo se estiman los
+      días del estudio; el resto del panel es calentamiento. Campos de salida en
+      [data-model.md](data-model.md), entidad «Estimación diaria»
+- [ ] T033 [US1] Implementar el rechazo previo a iterar en
+      `merton.estimar_empresa` para los motivos `ventana_incompleta`,
+      `volatilidad_patrimonio_nula`, `punto_default_cero` y `dato_ausente`, para
+      no gastar 50 iteraciones en un caso imposible (D-08)
+- [ ] T034 [US1] Arrastrar a cada fila de salida las columnas de auditoría
+      `filed_deuda` y `filed_acciones` del panel (FR-021), de modo que la
+      ausencia de fuga temporal siga siendo comprobable sobre el resultado final
+      y no solo sobre el panel
+- [ ] T035 [P] [US1] Escribir en `tests/test_merton.py` las pruebas de
+      orquestación con un panel sintético pequeño: se publica una fila por día
+      con resultado; los días descartados **no** generan fila (FR-015); no hay
+      columna `convergio` porque toda fila publicada convergió por construcción;
+      y las filas de calentamiento no se publican
+- [ ] T036 [P] [US1] Añadir a `tests/test_merton.py` la prueba de que
+      `cargar_panel` lanza `ConfiguracionInvalida` cuando falta
+      `en_ventana_estudio`, cuando hay una fila con `filed > fecha`, y cuando el
+      primer día del estudio no tiene 252 retornos previos
+- [ ] T037 [US1] Implementar la escritura de `data/procesado/dd_diario.parquet`
+      con `escritura.escribir_atomico`, ordenada por `(ticker, fecha)`
+      ascendente para que el resultado sea determinista (SC-005)
+- [ ] T038 [US1] Implementar `merton.ejecutar` con el parámetro `solo` para el
+      subconjunto de empresas (FR-020) y `escribir=False` para poder probar la
+      orquestación entera sin tocar el disco
+- [ ] T039 [US1] Implementar `merton.main` y la CLI `python -m src.merton` con
+      `--solo`, `--panel` y `--forzar`, devolviendo `0` si todas las empresas
+      quedan aptas y `1` si alguna no. El resumen se imprime al terminar, nunca
+      al importar (FR-022)
+
+**Punto de control**: `python -m src.merton --solo EL UAL` produce la serie y el
+ordenamiento económico es el correcto.
+
+---
+
+## Fase 4: Historia 2 — Diagnóstico de cada estimación (P2)
+
+**Objetivo**: saber, para cada empresa, si su estimación es de fiar.
+
+**Prueba independiente**: forzar un caso que no converja y comprobar que el
+diagnóstico lo declara, en lugar de devolver la última aproximación.
+
+- [ ] T040 [US2] Implementar en `src/merton.py` la escritura del nivel 1 del
+      diagnóstico, `data/procesado/descartes_merton.csv`, con una fila por
+      `(ticker, fecha)` descartada y su motivo del catálogo cerrado. Esquema en
+      [contracts/esquemas_datos.md](contracts/esquemas_datos.md)
+- [ ] T041 [US2] Implementar `merton.resumir` para el nivel 2,
+      `data/procesado/diagnostico_merton.csv`, con una fila por empresa del
+      universo **también para las que no produjeron ninguna estimación**
+      (SC-004). Campos en [data-model.md](data-model.md), entidad «Resumen por
+      empresa»
+- [ ] T042 [US2] Aplicar en `merton.resumir` la regla de aptitud de FR-023: no
+      apta si `fraccion_no_convergida > FRACCION_MAXIMA_NO_CONVERGIDA`, con el
+      motivo y el recuento registrados. Campos en
+      [data-model.md](data-model.md), `Resumen por empresa.apta` y
+      `Resumen por empresa.fraccion_no_convergida`
+- [ ] T043 [US2] Escribir las tres salidas en el orden descartes → diagnóstico →
+      serie. La serie va **última** a propósito: si la ejecución falla a mitad,
+      lo que queda en disco es el diagnóstico del fallo y no una serie parcial
+- [ ] T044 [P] [US2] Escribir en `tests/test_merton.py` las pruebas del
+      diagnóstico: `dias_publicados + dias_descartados == dias_estudio` para toda
+      empresa; las 30 empresas aparecen en el resumen; un motivo fuera del
+      catálogo `MOTIVOS` hace fallar la prueba; y una empresa con el 6 % de días
+      no convergidos sale `apta=False` mientras una con el 4 % sale `apta=True`
+
+**Punto de control**: el diagnóstico distingue una serie fiable de una que no lo
+es, sin tener que inspeccionar la serie.
+
+---
+
+## Fase 5: Historia 3 — Comparabilidad entre empresas (P3)
+
+**Objetivo**: comparar riesgo de crédito sin que la comparación quede dominada
+por cuánto subió o bajó cada acción.
+
+**Prueba independiente**: dos empresas con el mismo apalancamiento y volatilidad
+pero derivas muy distintas quedan a distancia similar con la medida comparable, y
+separadas con la medida de deriva estimada.
+
+- [ ] T045 [US3] Añadir las columnas `DD_r` y `PD_r` a la fila de salida de
+      `merton.estimar_empresa`, calculadas sustituyendo la deriva por `r_anual`
+      del día (FR-017). Las dos medidas se publican siempre: ninguna sustituye a
+      la otra. Campos en [data-model.md](data-model.md),
+      `Estimación diaria.DD_r` y `Estimación diaria.PD_r`
+- [ ] T046 [P] [US3] Escribir en `tests/test_merton.py` la prueba de
+      comparabilidad: dos series sintéticas con idéntico apalancamiento y
+      volatilidad y derivas opuestas dan `DD_r` prácticamente igual y `DD` muy
+      distinta
+- [ ] T047 [US3] Documentar en el resumen impreso por la CLI que `DD` es la
+      medida de referencia y que la `PD` es **ordinal**, no una probabilidad
+      calibrada (FR-016)
+
+**Punto de control**: el ordenamiento de riesgo entre empresas ya no mezcla
+crédito con rendimiento bursátil.
+
+---
+
+## Fase 6: Cierre y validación
+
+- [ ] T048 [P] Crear `datos_entrada/reorganizaciones.csv` con BBWI (escisión de
+      L Brands, agosto de 2021) y MMM (escisión de Solventum, abril de 2024),
+      **verificando ambas contra la SEC** y citando la fuente con su fecha de
+      consulta, como exige el principio III. Esquema en
+      [contracts/esquemas_datos.md](contracts/esquemas_datos.md)
+- [ ] T049 Revisar el resto de las 30 empresas en busca de reorganizaciones entre
+      2020-11 y 2026-11 que caigan en alguna ventana de estimación, y añadirlas.
+      Es un inventario con verificación, no una suposición
+- [ ] T050 Implementar `merton.cargar_reorganizaciones` y el cruce que rellena
+      `calentamiento_con_reorganizacion` y `reorganizaciones_en_ventana` en el
+      resumen (FR-026, FR-027). Un archivo vacío es un estado válido, pero el
+      diagnóstico deja constancia de que no había ninguna declarada
+- [ ] T051 Ejecutar `Measure-Command { python -m src.merton }` sobre el universo
+      completo y verificar los criterios de éxito: duración < 5 min (SC-009),
+      30 de 30 empresas en el diagnóstico (SC-004), ≥ 27 aptas (SC-003), ≤ 1 % de
+      días no convergidos (SC-010), cero `inf` y cero `nan` (SC-007), y
+      `residuo_maximo < 1e-10` en el 100 % de las filas (SC-002)
+- [ ] T052 Verificar SC-006 ordenando el diagnóstico por `DD_mediana`: arriba
+      deben quedar EL, FDX, NKE y WMT, y abajo UAL, NCLH, WHR y BAX. El orden no
+      tiene que coincidir exactamente con el apalancamiento, porque la
+      volatilidad también pesa, pero los extremos sí
+- [ ] T053 Verificar la auditoría del principio I sobre la salida final: contar
+      las filas con `filed_deuda > fecha` o `filed_acciones > fecha` en
+      `dd_diario.parquet`. Debe dar **cero**
+- [ ] T054 Correr `pytest` completo y comprobar que pasa al 100 %, como exige la
+      constitución antes de proponer el commit de cierre de fase
+- [ ] T055 Actualizar la «Bitácora de desarrollo» del `README.md` con el estado
+      de la fase 2, el defecto de obsolescencia encontrado y corregido, el
+      resultado de la prueba de mutación de T013, y el siguiente paso
+- [ ] T056 Correr los siete escenarios de [quickstart.md](quickstart.md) de
+      principio a fin y anotar cualquier discrepancia entre lo esperado y lo
+      obtenido
+
+---
+
+## Dependencias y orden de ejecución
+
+### Dependencias entre fases
+
+- **Fase 1 (Preparación)**: T001 y T002 hechas. T003 no depende de nada
+- **Fase 2 (Matemática)**: depende de T003. **No depende de la fase 2b**
+- **Fase 2b (Arreglo de datos)**: depende de T003 (por
+  `VENTANA_INICIO_CALCULO`). Va en rama aparte. **Bloquea los resultados reales
+  de las fases 3 a 6, no su código**
+- **Fase 3 (US1)**: depende de la fase 2 para el código y de la fase 2b para que
+  los números signifiquen algo
+- **Fase 4 (US2)**: depende de la fase 3
+- **Fase 5 (US3)**: depende de la fase 3. Independiente de la fase 4
+- **Fase 6 (Cierre)**: depende de las fases 3, 4 y 5
+
+### Dentro de la fase 2
+
+T005 → T006 → T007 → T008 son estrictamente secuenciales: cada una usa la
+anterior y T008 es la que decide si lo anterior sirve. **T008 antes que T009**:
+el caso de referencia primero, los casos límite después.
+
+T011 → T012 → T013 también: no se puede mutar lo que no está probado.
+
+### Oportunidades de paralelismo
+
+- T004 es independiente de todo lo demás de la fase 2
+- T009, T010 y T016 tocan el mismo archivo de pruebas pero secciones distintas:
+  paralelizables con cuidado
+- T012 y T015 son archivos distintos: paralelos
+- T022 y T027 son archivos distintos: paralelos
+- T035, T036, T044 y T046 son secciones distintas de `tests/test_merton.py`
+- T048 es independiente del código y se puede hacer en cualquier momento
+
+---
+
+## Estrategia de implementación
+
+### Mínimo producto viable
+
+1. T003 (constantes)
+2. Fase 2 completa, **empezando por T005-T008**
+3. **PARAR Y VALIDAR**: si el caso de referencia no sale, no seguir
+4. Fase 2b (arreglo de datos, rama aparte, pull request propio)
+5. Fase 3 (US1)
+6. **PARAR Y VALIDAR**: `python -m src.merton --solo EL UAL`
+
+### Entrega incremental
+
+Las historias 2 y 3 añaden valor sin romper la 1: la 2 añade dos archivos de
+diagnóstico y la 3 añade dos columnas. Se pueden entregar por separado.
+
+---
+
+## Notas
+
+- **56 tareas**, de las que **11 están hechas** (T001-T010 y T016)
+- Las tareas de la fase 2b van en **rama nueva de la fase 1**, no en
+  `fase-2-modelo`
+- El orden T008 antes de T009 no es un detalle: el caso de referencia de la
+  constitución es el único punto del proyecto donde se puede comprobar el modelo
+  contra un valor conocido de antemano
+- Commit después de cada tarea o grupo lógico
+- Sin dependencias nuevas: `requirements.txt` no cambia en toda la fase

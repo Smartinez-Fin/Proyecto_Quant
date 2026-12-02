@@ -16,8 +16,8 @@ exacto**, no contra la forma redondeada que aparece en la constitución:
 |---|---|---|
 | `ln(V/D)` | `0.223143551314210` | — |
 | `μ − ½σ_V²` | `−0.02` | — |
-| `DD` | `1.015717756571052` | «`DD ≈ 1.0`» |
-| `PD = N(−DD)` | `0.154894...` | «`PD ≈ 15 %`» |
+| `DD` | `1.0157177565710487` | «`DD ≈ 1.0`» |
+| `PD = N(−DD)` | `0.15488190493561182` | «`PD ≈ 15 %`» |
 
 **Por qué importa**: SC-001 pide reproducir el caso de referencia «con un error
 menor que una centésima en la distancia al default». Leído contra el `1.0` de la
@@ -25,7 +25,7 @@ constitución, **el criterio sería imposible de cumplir**: la distancia exacta 
 `1.0157`, que dista `0.0157` de `1.0`. El `1.0` de la constitución es el valor
 exacto redondeado a una cifra significativa, no un objetivo numérico.
 
-La prueba se escribe entonces contra `1.015717756571052` con tolerancia `1e-9`,
+La prueba se escribe entonces contra `1.0157177565710487` con tolerancia `1e-9`,
 y se añade una segunda afirmación de que ese valor redondeado da el `1.0` y el
 `15 %` que la constitución declara. Así la prueba es estricta y sigue
 demostrando la coherencia con el documento.
@@ -517,7 +517,7 @@ resultado y no se resuelven sin consulta.
    Sin este arreglo, los números de la fase 2 sobre datos reales no son
    creíbles.
 2. **Reformular SC-001** para que la tolerancia se mida contra el valor analítico
-   exacto `1.015717756571052` y no contra el `1.0` redondeado (D-01). Tal como
+   exacto `1.0157177565710487` y no contra el `1.0` redondeado (D-01). Tal como
    está redactado, el criterio no se puede cumplir.
 3. **Generalizar FR-026** a las reorganizaciones de toda la ventana, no solo del
    calentamiento, por el caso MMM/Solventum de abril de 2024 (D-11).

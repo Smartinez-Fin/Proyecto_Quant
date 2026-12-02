@@ -110,6 +110,8 @@ $$PD = N(-DD)$$
 
 **Ejemplo:** $V = 100$, $D = 80$, $\sigma_V = 20\%$, $\mu \approx 0$ → $DD \approx 1.0$, es decir, una PD de alrededor del 15% a un año.
 
+El valor analítico exacto de ese caso es $DD = 1.0157177565710487$ y $PD = 0.15488190493561182$; el $1.0$ y el $15\%$ de arriba son ese mismo número redondeado. Las pruebas comparan contra el valor exacto, porque exigir $1.0 \pm 0.01$ sería un criterio que ninguna implementación correcta puede cumplir.
+
 ### 4. Control de *look-ahead bias*
 
 Los datos de deuda de cada trimestre se usan **solo a partir de su fecha de publicación en la SEC** (*filed date*), no desde la fecha de cierre del periodo. Así se replica la información que realmente estaba disponible en cada momento.
@@ -119,6 +121,22 @@ Los datos de deuda de cada trimestre se usan **solo a partir de su fecha de publ
 - **Ordenamiento por rating:** ¿las empresas con peor calificación tienen menor DD?
 - **Estudios de evento:** evolución de la PD en los meses previos a eventos reales de estrés crediticio.
 - **Señal anticipada:** ¿la PD aumentó antes de las rebajas de calificación?
+
+### 6. Desviaciones declaradas del método
+
+La constitución del proyecto exige que cualquier desviación respecto del método descrito arriba se documente aquí, con su justificación, **antes** de implementarse. La fase 2 introduce tres, ninguna de las cuales sustituye lo anterior.
+
+**a) Se publica una segunda distancia al default con $\mu = r$.** Además de la $DD$ con la deriva estimada, que es la que fija la metodología y se mantiene como medida principal, se publica una segunda columna que sustituye $\mu$ por la tasa libre de riesgo del día, que es la convención de KMV.
+
+*Por qué:* la deriva estimada mete el rendimiento histórico de la acción dentro de la distancia al default. Una empresa cuya acción cayó un 60% sale con una PD alta **por la caída, no por su apalancamiento**, y la PD de este proyecto se interpreta como medida ordinal de riesgo de crédito. La segunda medida aísla el apalancamiento, y la diferencia entre ambas es en sí misma informativa. Se publican las dos para no tener que elegir a ciegas.
+
+**b) La volatilidad de activos se re-estima a diario, no mensualmente.** Vassalou & Xing (2004) re-estiman $\sigma_V$ cada mes usando los doce meses previos de datos diarios. Aquí se re-estima cada día sobre la ventana móvil de 252 días de cotización que termina ese día.
+
+*Por qué:* la metodología fija el procedimiento iterativo, su punto de partida y su tolerancia, pero no la cadencia. La cadencia diaria produce la serie diaria completa que el proyecto promete, y el coste es asequible porque la inversión de la ecuación de Merton está vectorizada sobre toda la ventana. Con cadencia mensual, la serie tendría escalones y la comparación contra fechas de rebaja de calificación tendría peor resolución que el fenómeno que se quiere detectar.
+
+**c) Los datos descargados abarcan unos 6 años en lugar de 5.** El **periodo de estudio sigue siendo de 5 años** y no se recorta: el año previo es exclusivamente calentamiento de la ventana de 252 días.
+
+*Por qué:* sin ese año previo, el primer año del estudio quedaría sin volatilidad estimada, es decir una quinta parte del periodo. El calentamiento no puede ser solo de precios, porque la iteración resuelve el valor de los activos día a día dentro de la ventana y necesita patrimonio, punto de default y tasa en cada uno de esos días.
 
 ---
 

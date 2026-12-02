@@ -14,6 +14,15 @@ Sin pandas, sin fechas, sin entrada/salida. Acepta escalares o arrays de numpy y
 devuelve lo mismo que recibe. Es el único módulo cuyas pruebas no necesitan
 construir un panel.
 
+**Los errores de dominio de este módulo son `ValueError`, no `ValorImposible`.**
+Las excepciones de `src/errores.py` se niegan a construirse sin indicar empresa y
+fecha, y aquí no hay ninguna de las dos: estas funciones no conocen fechas. Una
+volatilidad nula llegando hasta ellas es un error de programación, no un dato.
+Quien tiene el contexto es `src/merton.py`, y además FR-012 y FR-014 piden que
+esos casos se traten como **días descartados con su motivo**, no como
+excepciones que se propagan. `ValorImposible` sigue apareciendo en la fase, pero
+lanzado desde `merton.py` y con empresa y fecha.
+
 ```python
 def patrimonio_merton(
     valor_activos: FloatArray,
@@ -90,8 +99,8 @@ def distancia_al_default(
     PUEDE ser negativa: significa que los activos estan por debajo del punto
     de default, que es un resultado legitimo y no un error (FR-013).
 
-    Lanza ValorImposible si sigma_activos queda por debajo del umbral minimo
-    o si el punto de default es cero (FR-012, FR-014).
+    Lanza ValueError si sigma_activos queda por debajo del umbral minimo o si
+    el punto de default no es positivo (FR-012, FR-014).
     """
 
 
