@@ -62,6 +62,19 @@ COLUMNAS_EVENTOS = ("ticker", "fecha", "descripcion", "fuente_url", "fecha_consu
 
 NO_ALFANUMERICO = re.compile(r"[^A-Z0-9]")
 
+#: Escala de cada agencia. Moody's usa `Baa2`; S&P y Fitch usan `BBB`. Son
+#: notaciones incompatibles, así que una calificación en la escala equivocada
+#: delata un error de transcripción.
+ESCALAS = {
+    "Moody's": re.compile(
+        r"^(Aaa|Aa[123]|A[123]|Baa[123]|Ba[123]|B[123]|Caa[123]|Ca|C)$"
+    ),
+    "S&P": re.compile(
+        r"^(AAA|AA[+-]?|A[+-]?|BBB[+-]?|BB[+-]?|B[+-]?|CCC[+-]?|CC|C|D)$"
+    ),
+}
+ESCALAS["Fitch"] = ESCALAS["S&P"]
+
 
 class Entradas(NamedTuple):
     """Las tres tablas ya cargadas y validadas."""
@@ -314,6 +327,29 @@ def validar_ratings(ratings: pd.DataFrame, universo: pd.DataFrame) -> None:
     tipos = set(ratings["tipo"]) - {"vigente", "rebaja", "mejora", "sin_cambios"}
     if tipos:
         raise ConfiguracionInvalida(f"tipos desconocidos: {sorted(tipos)}")
+
+    agencias = set(ratings["agencia"]) - set(ESCALAS)
+    if agencias:
+        raise ConfiguracionInvalida(
+            f"agencias desconocidas: {sorted(agencias)}"
+        )
+
+    # Cada agencia tiene su notación: Moody's escribe `Baa2` donde S&P escribe
+    # `BBB`. Una calificación en la escala equivocada delata un error de
+    # transcripción, y sin esta comprobación pasa inadvertido: el escalón
+    # numérico sale bien y la validación del criterio de estrés tampoco se
+    # entera.
+    descuadradas = [
+        f"{fila.ticker}: {fila.agencia} no usa la notacion "
+        f"{fila.calificacion!r}"
+        for fila in ratings.itertuples()
+        if not ESCALAS[fila.agencia].match(str(fila.calificacion).strip())
+    ]
+    if descuadradas:
+        raise ConfiguracionInvalida(
+            f"{len(descuadradas)} calificacion(es) en la escala de otra "
+            f"agencia: {descuadradas[:10]}"
+        )
 
     del_universo = set(universo["ticker"])
     intrusos = sorted(set(ratings["ticker"]) - del_universo)

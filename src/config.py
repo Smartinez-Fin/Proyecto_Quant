@@ -207,3 +207,66 @@ ARCHIVO_TASA_CRUDO: str = "tasa.csv"
 
 #: Etiqueta de la fuente de la tasa, para el manifiesto de ejecución.
 FUENTE_TASA: str = "FRED DGS1"
+
+# --------------------------------------------------------------------------
+# Fase 2: modelo Merton/KMV
+# --------------------------------------------------------------------------
+
+#: Primer día que se descarga para poder **calcular**, que es anterior al
+#: primer día del estudio. El año previo es calentamiento de la ventana de
+#: volatilidad: sin él, el primer año del estudio quedaría sin estimación
+#: (FR-025, D-04 de la fase 2). No es parte del periodo publicado;
+#: `VENTANA_INICIO` sigue marcando dónde empieza el estudio.
+VENTANA_INICIO_CALCULO: date = date(2020, 11, 1)
+
+#: Horizonte del modelo, en años. Fijado por la constitución.
+HORIZONTE_ANIOS: float = 1.0
+
+#: Días de cotización de un año, para anualizar. Se usa 252 y no 365 porque la
+#: desviación típica se mide sobre días de mercado; con 365 se sobreestimaría
+#: la volatilidad en torno a un 20 % (D-05 de la fase 2).
+DIAS_COTIZACION_ANIO: int = 252
+
+#: Retornos que entran en la ventana móvil de estimación. Coincide con
+#: DIAS_COTIZACION_ANIO: la ventana es un año de retornos diarios.
+VENTANA_VOLATILIDAD: int = 252
+
+#: Tolerancia de convergencia de la volatilidad de activos, en términos
+#: absolutos. Fijada por la constitución. Sobre una sigma del orden de 0,2 a
+#: 1,0 equivale a unas cinco centésimas de punto porcentual.
+TOLERANCIA_SIGMA: float = 1e-4
+
+#: Tolerancia relativa de la inversión numérica de la ecuación de Merton.
+#: Deliberadamente dos órdenes más estricta que TOLERANCIA_SIGMA para que la
+#: verificación por sustitución mida el modelo y no el solucionador (FR-007).
+TOLERANCIA_INVERSION: float = 1e-10
+
+#: Tope de iteraciones de Vassalou-Xing antes de declarar no convergencia. La
+#: convergencia típica llega en torno a ocho iteraciones, así que 50 deja un
+#: factor seis de margen sin que una empresa patológica bloquee la ejecución.
+ITERACIONES_MAXIMAS_SIGMA: int = 50
+
+#: Volatilidad anualizada por debajo de la cual la estimación no se sostiene y
+#: el día se descarta en lugar de producir una distancia al default enorme. Con
+#: 1e-6 la distancia saldría del orden de 2e5 desviaciones típicas, un número
+#: sin contenido económico. Está muy por encima del epsilon de la coma
+#: flotante, que es 2.2e-16 (FR-012, D-08 de la fase 2).
+UMBRAL_VOLATILIDAD_MINIMA: float = 1e-6
+
+#: Fracción de días no convergidos a partir de la cual una empresa se marca no
+#: apta y queda fuera de la fase 3 (FR-023).
+FRACCION_MAXIMA_NO_CONVERGIDA: float = 0.05
+
+#: Serie diaria de distancia al default y probabilidad de default.
+ARCHIVO_DD_DIARIO: str = "dd_diario.parquet"
+
+#: Nivel 1 del diagnóstico: un registro por día descartado y su motivo.
+ARCHIVO_DESCARTES_MERTON: str = "descartes_merton.csv"
+
+#: Nivel 2 del diagnóstico: un resumen por empresa, también las que fallaron.
+ARCHIVO_DIAGNOSTICO_MERTON: str = "diagnostico_merton.csv"
+
+#: Reorganizaciones societarias declaradas a mano. Un cambio de perímetro hace
+#: que los precios previos correspondan a otra empresa, y la volatilidad de los
+#: 252 días siguientes mezcle las dos (FR-026, FR-027).
+ARCHIVO_REORGANIZACIONES: str = "reorganizaciones.csv"
