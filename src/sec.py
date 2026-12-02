@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Callable
 
 from src import config
@@ -203,12 +203,33 @@ class ClienteSEC:
         return hechos_desde_respuesta(json.loads(cuerpo), concepto)
 
     def obtener_hechos(self, cik: str, concepto: str) -> list[Hecho]:
-        """Devuelve los hechos de un concepto, recorriendo la cadena de D-02.
+        """Devuelve los hechos de un concepto combinando la cadena de D-02.
 
-        Prueba los candidatos de `config.ETIQUETAS[concepto]` en orden y usa el
-        primero cuyas etiquetas estén **todas** disponibles. Cada hecho lleva
-        anotada la etiqueta de la que salió, para que la cadena sea auditable
-        (FR-011).
+        La selección tiene **dos niveles**, y no uno:
+
+        1. **Etiqueta primaria.** Se prueban todos los candidatos de
+           `config.ETIQUETAS[concepto]` y se elige el que cubre más días de la
+           ventana según `_dias_cubiertos`, con el orden de la cadena como
+           desempate. Así gana la etiqueta que de verdad describe la empresa a
+           lo largo del periodo, y no la primera que devuelva algo.
+        2. **Relleno por periodo.** Los periodos que la primaria no tiene se
+           toman de los demás candidatos, en orden de prioridad de la cadena.
+
+        El segundo nivel hace falta porque **hay empresas que cambian de
+        etiqueta a mitad del periodo**: Coca-Cola usa `LongTermDebtNoncurrent`
+        hasta marzo de 2024 y después deja de usarla, y ninguna etiqueta suya
+        cubre la ventana completa. Con una sola etiqueta por empresa, su deuda
+        se quedaba congelada en 2024.
+
+        El relleno es deliberadamente **subsidiario y no automático**: mezclar
+        etiquetas con semántica distinta —`LongTermDebtNoncurrent` no incluye
+        los arrendamientos financieros y `LongTermDebtAndCapitalLeaseObligations`
+        sí— produce un salto de deuda que parecería un evento de crédito sin
+        serlo. Por eso cada cambio de etiqueta queda registrado en `self.avisos`
+        con su salto medido, en lugar de aplicarse en silencio.
+
+        Cada hecho lleva anotada la etiqueta de la que salió, de modo que la
+        mezcla es auditable fila a fila (FR-011).
 
         Un 404 no es un error: significa que la empresa no reporta esa
         etiqueta, lo que es normal y esperable (verificado en D-02:
@@ -229,7 +250,8 @@ class ClienteSEC:
             )
 
         intentados: list[str] = []
-        resultados: list[tuple[int, int, str, list[Hecho]]] = []
+        #: (prioridad en la cadena, nombre, hechos, días cubiertos)
+        disponibles: list[tuple[int, str, list[Hecho], int]] = []
 
         for prioridad, candidato in enumerate(candidatos):
             partes: list[tuple[Componente, list[Hecho]]] = []
@@ -252,9 +274,9 @@ class ClienteSEC:
 
             dias = _dias_cubiertos(combinados)
             intentados.append(f"{nombre} ({dias} dias)")
-            resultados.append((dias, -prioridad, nombre, combinados))
+            disponibles.append((prioridad, nombre, combinados, dias))
 
-        if not resultados:
+        if not disponibles:
             raise DatoNoDisponible(
                 f"ninguna etiqueta de la cadena de {concepto!r} devolvio datos; "
                 f"se intento: {', '.join(intentados)}",
@@ -262,25 +284,84 @@ class ClienteSEC:
                 cuando=concepto,
             )
 
-        # Se elige el candidato que cubriría más días de la ventana, no el
-        # primero que devuelva algo. La diferencia no es teórica: FedEx
-        # declara dos hechos en `LongTermDebtCurrent` y cuarenta y dos en
-        # `LongTermDebtAndCapitalLeaseObligationsCurrent`, y Ford publica
-        # ocho conteos de acciones que se detienen en 2011. Quedarse con el
-        # primero que no esté vacío es la misma trampa que D-12 describe para
-        # la fuente de precios, cometida aquí dentro.
-        #
-        # El desempate respeta el orden de la cadena, de modo que a igualdad
-        # de cobertura gana la etiqueta preferida.
-        resultados.sort(reverse=True)
-        mejor = resultados[0]
-        if mejor[1] != 0:
+        # Nivel 1: la primaria es la de mayor cobertura; a igualdad, la
+        # preferida por el orden de la cadena.
+        primaria = max(disponibles, key=lambda c: (c[3], -c[0]))
+        if primaria[0] != 0:
             self.avisos.append(
-                f"{cik}/{concepto}: se uso {mejor[2]} con {mejor[0]} periodos "
-                f"distintos en la ventana, por delante de las etiquetas "
-                f"preferidas. Candidatos: {', '.join(intentados)}"
+                f"{cik}/{concepto}: se uso {primaria[1]} como etiqueta "
+                f"principal, con {primaria[3]} dias de ventana cubiertos, por "
+                f"delante de las preferidas. Candidatos: {', '.join(intentados)}"
             )
-        return mejor[3]
+
+        # Nivel 2: el resto rellena solo los periodos que a la primaria le
+        # faltan, en orden de prioridad de la cadena.
+        resto = sorted(
+            (c for c in disponibles if c is not primaria), key=lambda c: c[0]
+        )
+
+        seleccion: dict[date, list[Hecho]] = {}
+        origen: dict[date, str] = {}
+        for _, nombre, hechos, _ in [primaria, *resto]:
+            for fin, grupo in _agrupar_por_periodo(hechos).items():
+                if fin not in seleccion:
+                    seleccion[fin] = grupo
+                    origen[fin] = nombre
+
+        rellenados = [f for f, n in origen.items() if n != primaria[1]]
+        if rellenados:
+            self._avisar_cambios_de_etiqueta(
+                cik, concepto, seleccion, origen, primaria[1], rellenados
+            )
+
+        return sorted(
+            (h for grupo in seleccion.values() for h in grupo),
+            key=lambda h: (h.end, h.filed, h.accn),
+        )
+
+    def _avisar_cambios_de_etiqueta(
+        self,
+        cik: str,
+        concepto: str,
+        seleccion: dict[date, list[Hecho]],
+        origen: dict[date, str],
+        primaria: str,
+        rellenados: list[date],
+    ) -> None:
+        """Registra los periodos rellenados y el salto de valor en cada cambio.
+
+        Un cambio de etiqueta entre dos periodos consecutivos mueve el valor por
+        una razón contable y no económica. Si no se registra, ese movimiento se
+        lee como una emisión o una amortización de deuda que nunca ocurrió. Es
+        el mismo peligro que `splits.saltos_sospechosos` vigila en las acciones.
+        """
+        self.avisos.append(
+            f"{cik}/{concepto}: {len(rellenados)} periodo(s) rellenados con "
+            f"etiquetas distintas de la principal ({primaria}) porque esta no "
+            f"los publica: {', '.join(sorted(f.isoformat() for f in rellenados))}"
+        )
+
+        periodos = sorted(seleccion)
+        for anterior, siguiente in zip(periodos, periodos[1:]):
+            if origen[anterior] == origen[siguiente]:
+                continue
+            valor_anterior = max(
+                seleccion[anterior], key=lambda h: (h.filed, h.accn)
+            ).valor
+            valor_siguiente = max(
+                seleccion[siguiente], key=lambda h: (h.filed, h.accn)
+            ).valor
+            if valor_anterior:
+                salto = abs(valor_siguiente - valor_anterior) / abs(valor_anterior)
+                medida = f"{salto:.1%}"
+            else:
+                medida = "sin referencia (el valor anterior era cero)"
+            self.avisos.append(
+                f"{cik}/{concepto}: cambio de etiqueta entre {anterior} y "
+                f"{siguiente} ({origen[anterior]} -> {origen[siguiente]}), "
+                f"con un salto de valor de {medida}. Revisar que no se lea "
+                f"como un evento de credito"
+            )
 
     def _combinar(
         self,
@@ -340,29 +421,61 @@ ANTIGUEDAD_MAXIMA = timedelta(days=400)
 
 
 def _dias_cubiertos(hechos: list[Hecho]) -> int:
-    """Días de la ventana que una serie de hechos llegaría a cubrir.
+    """Días de la ventana con un hecho **vigente y no obsoleto**.
 
-    Es la medida que de verdad importa, y no el número de hechos ni el de
-    periodos distintos. Las dos alternativas se probaron y las dos fallaron:
+    Cada hecho cubre los días que van desde su publicación hasta su periodo de
+    cierre más el margen de antigüedad: antes de `filed` no existía todavía
+    (principio I) y pasado `end + ANTIGUEDAD_MAXIMA` ya no describe la empresa.
+    La medida es la **unión** de esos intervalos recortada a la ventana.
+
+    Las tres versiones anteriores de esta medida fallaron, y cada una enseñó
+    algo:
 
     - **Contar hechos** premia a la etiqueta más republicada, porque cada
       informe repite los periodos anteriores como comparativos.
-    - **Contar periodos distintos** premia a la etiqueta con cobertura
-      reciente densa frente a la que empieza antes. Coca-Cola perdía así su
-      etiqueta buena, que arranca en 2021, a manos de otra que arranca en
-      2023 con más trimestres seguidos.
+    - **Contar periodos distintos** premia a la etiqueta con cobertura reciente
+      densa frente a la que empieza antes. Coca-Cola perdía así su etiqueta
+      buena, que arranca en 2021, a manos de otra que arranca en 2023.
+    - **Medir el tramo** entre la primera publicación y el último periodo medía
+      **alcance y no densidad**: con un hecho en 2009 y otro en 2026 puntuaba la
+      ventana entera aunque hubiera un hueco de quince años en medio. Así es
+      como la deuda de FedEx de 2010 pasó por vigente hasta 2026.
 
-    Se mide desde la primera publicación hasta el último periodo conocido más
-    el margen de antigüedad, recortado a la ventana. El margen es lo que
-    descarta las series obsoletas: las acciones que Ford publicó hasta 2011
-    cubrirían toda la ventana por arrastre, y no dicen nada de la empresa
-    actual.
+    La unión de intervalos es inmune a las tres, porque un hueco en los datos
+    produce un hueco en la unión.
     """
-    if not hechos:
+    intervalos: list[tuple[date, date]] = []
+    for hecho in hechos:
+        inicio = max(config.VENTANA_INICIO, hecho.filed)
+        fin = min(config.VENTANA_FIN, hecho.end + ANTIGUEDAD_MAXIMA)
+        if fin >= inicio:
+            intervalos.append((inicio, fin))
+    if not intervalos:
         return 0
-    desde = max(config.VENTANA_INICIO, min(h.filed for h in hechos))
-    hasta = min(config.VENTANA_FIN, max(h.end for h in hechos) + ANTIGUEDAD_MAXIMA)
-    return max(0, (hasta - desde).days)
+
+    intervalos.sort()
+    total = 0
+    actual_inicio, actual_fin = intervalos[0]
+    for inicio, fin in intervalos[1:]:
+        if inicio <= actual_fin + timedelta(days=1):
+            actual_fin = max(actual_fin, fin)
+        else:
+            total += (actual_fin - actual_inicio).days + 1
+            actual_inicio, actual_fin = inicio, fin
+    return total + (actual_fin - actual_inicio).days + 1
+
+
+def _agrupar_por_periodo(hechos: list[Hecho]) -> dict[date, list[Hecho]]:
+    """Agrupa los hechos por periodo de cierre.
+
+    Se conservan **todas** las publicaciones de cada periodo, incluidas las
+    reexpresiones: elegir entre ellas según la fecha es trabajo de
+    `src/vigencia.py`, que es quien conoce la fecha de referencia.
+    """
+    grupos: dict[date, list[Hecho]] = {}
+    for hecho in hechos:
+        grupos.setdefault(hecho.end, []).append(hecho)
+    return grupos
 
 
 def crear_cliente(

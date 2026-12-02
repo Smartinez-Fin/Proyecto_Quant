@@ -47,15 +47,25 @@ forma ruidosa** si no cumple; no estima sobre un panel dudoso.
 | `deuda_corto` | `float64` | no | `>= 0` |
 | `deuda_largo` | `float64` | no | `>= 0` |
 | `filed_deuda` | `datetime64[ns]` | no | `<= fecha` |
+| `end_deuda` | `datetime64[ns]` | no | **NUEVO**: cierre contable del que sale la deuda, el más antiguo de los dos componentes. `fecha − end_deuda <= ANTIGUEDAD_MAXIMA_DEUDA` |
 | `filed_acciones` | `datetime64[ns]` | no | `<= fecha` |
 | `factor_split` | `float64` | no | `> 0` |
 | `en_ventana_estudio` | `bool` | no | **NUEVO (FR-025)** |
+
+**Por qué `end_deuda` además de `filed_deuda`**: responden a preguntas
+distintas y hacen falta las dos. `filed_deuda` dice cuándo se publicó el dato,
+que es lo que exige el principio I. `end_deuda` dice a qué cierre contable
+corresponde, que es lo que permite medir si está **congelado**. Un balance de
+2010 publicado en 2010 y usado en 2024 cumple el principio I sin problema y aun
+así no describe la empresa; sin `end_deuda` eso no se puede detectar, y fue
+exactamente lo que pasó con FedEx y Estée Lauder.
 
 **Validaciones al cargar** (`merton.cargar_panel`)
 
 | Comprobación | Si falla |
 |---|---|
-| Están las 13 columnas con los dtypes esperados | `ConfiguracionInvalida` |
+| Están las 14 columnas con los dtypes esperados | `ConfiguracionInvalida` |
+| `fecha − end_deuda <= ANTIGUEDAD_MAXIMA_DEUDA` en el 100 % de las filas | `ConfiguracionInvalida` |
 | `filed_deuda <= fecha` y `filed_acciones <= fecha` en el 100 % de las filas | `ConfiguracionInvalida` |
 | Sin duplicados de `(fecha, ticker)` | `ConfiguracionInvalida` |
 | Para cada ticker, el primer día con `en_ventana_estudio` tiene ≥ 252 filas anteriores | `ConfiguracionInvalida` |

@@ -182,22 +182,29 @@ comparten una sola re-descarga.
       27 de WMT. Añadida además la variante
       `...IncludingCurrentMaturities − ...Current` para las empresas que solo
       publican esa
-- [ ] T019 Cambiar en `src/sec.py` la selección de cadena de **una cadena por
-      empresa** a **respaldo por periodo**: para cada `end`, usar la primera
-      cadena de la lista de prioridad que tenga un hecho para ese periodo.
-      Sustituye a `_dias_cubiertos`, que mide alcance y no densidad y por eso
-      puntuaba la ventana completa de FedEx con un hueco de quince años en medio
-- [ ] T020 Añadir en `src/sec.py` el aviso de **cambio de etiqueta con salto**:
+- [X] T019 Cambiar en `src/sec.py` la selección de cadena a **dos niveles**:
+      etiqueta principal por cobertura real, y **relleno por periodo** con las
+      demás para los periodos que la principal no publica. El relleno es
+      subsidiario y no automático a propósito: aplicarlo sin más mezclaría
+      etiquetas de semántica distinta y produciría saltos de deuda que
+      parecerían eventos de crédito. `_dias_cubiertos` pasa a medir la **unión
+      de intervalos** `[filed, end + 400]` recortada a la ventana, en lugar del
+      tramo entre extremos, que medía alcance y no densidad y por eso puntuaba
+      la ventana completa de FedEx con un hueco de quince años en medio
+- [X] T020 Añadir en `src/sec.py` el aviso de **cambio de etiqueta con salto**:
       cuando dos periodos consecutivos usan etiquetas distintas y el valor salta
       más de un umbral, registrarlo. Mezclar `LongTermDebtNoncurrent` con
       `LongTermDebtAndCapitalLeaseObligations` introduce los arrendamientos
       financieros, y ese salto parecería un evento de deuda sin serlo. Mismo
       patrón que `splits.saltos_sospechosos`
-- [ ] T021 Añadir a `src/cobertura.py` la columna `antiguedad_maxima_deuda`, que
-      mide día a día `fecha − end` del hecho vigente, y un umbral de aptitud por
-      encima de ~430 días (el grupo de ~400-420 días es legítimo: empresas que
-      solo publican ese dato en el 10-K anual). **Es la defensa que faltaba**: la
-      que distingue «no hay dato» de «el dato está congelado»
+- [X] T021 Añadir a `src/cobertura.py` las columnas `antiguedad_maxima_deuda` y
+      `fecha_peor_antiguedad`, con el umbral de aptitud
+      `config.ANTIGUEDAD_MAXIMA_DEUDA = 430` días (el grupo de ~400-420 días es
+      legítimo: empresas que solo publican ese dato en el 10-K anual). **Es la
+      defensa que faltaba**: la que distingue «no hay dato» de «el dato está
+      congelado». Requiere que `src/panel.py` arrastre la columna `end_deuda`,
+      el cierre contable más antiguo de los dos componentes de la deuda, porque
+      `filed_deuda` sola no permite medir la antigüedad
 - [ ] T022 [P] Escribir en `tests/test_sec.py` y `tests/test_cobertura.py` las
       pruebas del arreglo: una cadena con hecho al principio y al final pero
       hueco en medio **no** debe ganar frente a una densa; el respaldo por
@@ -208,7 +215,14 @@ comparten una sola re-descarga.
       pasaban con el error de la doble resta, porque los fixtures comprueban que
       la cadena devuelve datos pero no qué significan. La prueba debe fijar, con
       cifras reales de KO en un fixture, que la deuda a largo plazo de un
-      periodo es la parte no corriente y no esa parte menos la corriente
+      periodo es la parte no corriente y no esa parte menos la corriente.
+
+      **Estado: tres de las cuatro partes hechas.** Escritas en
+      `tests/test_sec.py` y `tests/test_cobertura.py`: la densidad frente al
+      alcance (tres pruebas de `_dias_cubiertos` más una de punta a punta), el
+      relleno por periodo con el caso KO y su aviso de salto, y la detección de
+      la serie congelada con su umbral y su resumen en pantalla. **Queda
+      pendiente la prueba de semántica con cifras reales de KO en un fixture**
 - [ ] T023 Añadir `VENTANA_INICIO_CALCULO = date(2020, 11, 1)` a `src/config.py`
       sin tocar `VENTANA_INICIO` ni `VENTANA_FIN`, que siguen definiendo la
       ventana del estudio (FR-025, D-12)
@@ -479,8 +493,13 @@ diagnóstico y la 3 añade dos columnas. Se pueden entregar por separado.
 
 ## Notas
 
-- **56 tareas**, de las que **16 están hechas**: T001 a T016. La fase 2
-  fundacional (matemática) está **completa y validada**
+- **56 tareas**, de las que **21 están hechas**: T001 a T021, salvo T022 que
+  está a tres cuartos. La fase 2 fundacional (matemática) está **completa y
+  validada**, y el arreglo de la selección de etiquetas también
+- **DE queda excluida del universo** por decisión del usuario, por el mismo
+  criterio que GM y Ford. Pendiente: quitarla de `datos_entrada/universo.csv` y
+  `datos_entrada/ratings.csv`, y documentar una sustituta de tramo A con su
+  fuente primaria
 - Las tareas de la fase 2b van en **rama nueva de la fase 1**, no en
   `fase-2-modelo`
 - El orden T008 antes de T009 no es un detalle: el caso de referencia de la

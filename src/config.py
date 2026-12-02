@@ -47,6 +47,23 @@ RUTA_PROCESADO: Path = RUTA_DATOS / "procesado"
 #: Cobertura mínima para considerar una empresa apta para el modelo (FR-016).
 COBERTURA_MINIMA: float = 0.95
 
+#: Antigüedad máxima admisible, en días, del cierre contable del que sale la
+#: deuda vigente de un día del panel. Por encima de este umbral la empresa se
+#: marca no apta.
+#:
+#: Es la defensa que faltaba, y su ausencia dejó pasar un panel que usaba la
+#: deuda de FedEx de 2010 y la de Estée Lauder de 2012 como si estuvieran
+#: vigentes en 2024. La cobertura no lo detectaba porque contaba **valores
+#: presentes, no valores frescos**: `vigencia.valor_vigente` siempre devuelve
+#: algo si existe algún hecho anterior, así que una serie congelada salía al
+#: 100 %.
+#:
+#: El valor sale de los datos y no de una intuición: las empresas que solo
+#: publican la deuda en el 10-K anual llegan legítimamente a 400-423 días de
+#: antigüedad al final de su ciclo, y el patrón trimestral sano se queda en
+#: 130-150. 430 deja margen sobre el caso anual legítimo y descarta el resto.
+ANTIGUEDAD_MAXIMA_DEUDA: int = 430
+
 #: Objetivo de peticiones por segundo contra data.sec.gov. El límite de la SEC
 #: es 10; se usa 8 para dejar margen (FR-010, D-07).
 PETICIONES_POR_SEGUNDO: float = 8.0

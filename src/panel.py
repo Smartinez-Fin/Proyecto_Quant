@@ -14,10 +14,19 @@ El índice de fechas sale de la **serie de precios**, no de un calendario: así
 los festivos de bolsa quedan excluidos sin mantener una lista de festivos, que
 es justo lo que dice el supuesto de "días hábiles" de la especificación.
 
-Las columnas `filed_deuda`, `filed_acciones` y `factor_split` se conservan a
-propósito: convierten el cumplimiento del principio I y del ajuste de
-divisiones en algo **comprobable por consulta** en lugar de algo en lo que hay
-que confiar.
+Las columnas `filed_deuda`, `end_deuda`, `filed_acciones` y `factor_split` se
+conservan a propósito: convierten el cumplimiento del principio I y del ajuste
+de divisiones en algo **comprobable por consulta** en lugar de algo en lo que
+hay que confiar.
+
+`end_deuda` responde a una pregunta distinta de `filed_deuda`, y hace falta
+porque las dos juntas son las que delatan un dato **congelado**. `filed_deuda`
+dice cuándo se publicó el balance que se está usando, lo que basta para el
+principio I. `end_deuda` dice a qué cierre contable corresponde, que es lo que
+permite medir su antigüedad. Un dato de 2010 publicado en 2010 cumple el
+principio I sin problema y sigue siendo inservible en 2024: eso es exactamente
+lo que pasó con la deuda de FedEx y de Estée Lauder. Es el **más antiguo de los
+dos componentes** de la deuda, porque la antigüedad de `D` la marca el peor.
 """
 
 from __future__ import annotations
@@ -42,6 +51,7 @@ COLUMNAS_PANEL = (
     "deuda_corto",
     "deuda_largo",
     "filed_deuda",
+    "end_deuda",
     "filed_acciones",
     "factor_split",
 )
@@ -170,15 +180,19 @@ def construir_panel(
         bloque = (
             del_ticker[["fecha", "ticker", "cierre", "cierre_ajustado"]]
             .merge(
-                series["deuda_corto"][["fecha", "valor", "filed"]].rename(
-                    columns={"valor": "deuda_corto", "filed": "filed_deuda"}
+                series["deuda_corto"][["fecha", "valor", "filed", "end"]].rename(
+                    columns={
+                        "valor": "deuda_corto",
+                        "filed": "filed_deuda",
+                        "end": "end_corto",
+                    }
                 ),
                 on="fecha",
                 how="inner",
             )
             .merge(
-                series["deuda_largo"][["fecha", "valor"]].rename(
-                    columns={"valor": "deuda_largo"}
+                series["deuda_largo"][["fecha", "valor", "end"]].rename(
+                    columns={"valor": "deuda_largo", "end": "end_largo"}
                 ),
                 on="fecha",
                 how="inner",
@@ -194,6 +208,12 @@ def construir_panel(
         bloque = bloque[bloque["r_anual"].notna()]
         if bloque.empty:
             continue
+
+        # El más antiguo de los dos componentes: la antigüedad de D la marca el
+        # peor de los dos, no su promedio.
+        bloque["end_deuda"] = bloque["end_corto"].where(
+            bloque["end_corto"] <= bloque["end_largo"], bloque["end_largo"]
+        )
 
         bloque["E"] = bloque["cierre"] * bloque["acciones_ajustadas"]
         bloque["D"] = (
