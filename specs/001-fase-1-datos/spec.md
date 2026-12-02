@@ -42,6 +42,24 @@ crediticios con fuente y fecha de consulta."
   construye y se versiona durante la implementación, y se revisa cuando cada
   empresa ya tenga su calificación con fuente citada.
 
+### Sesión 2026-12-01
+
+- P: ¿Se mantiene el reparto 3/7/10/3/1 del grupo base? → R: Pasa a
+  **3/7/11/2/1**. La descarga completa reveló que **General Motors y Ford no
+  declaran su deuda en ninguna etiqueta XBRL estándar**, porque la de GM
+  Financial y Ford Credit es cartera de crédito y no apalancamiento
+  industrial. Son el mismo caso que los bancos y las aseguradoras, así que
+  quedan excluidas por el mismo criterio, y con ellas CVS Health por su filial
+  aseguradora Aetna. Entran **Dollar General** y **Baxter** en el tramo BBB,
+  las dos con su calificación declarada en su propio informe anual, y el tramo
+  BB baja a dos empresas porque no hay más candidatas del índice que publiquen
+  su calificación.
+- P: ¿Cómo se elige una etiqueta cuando varias de la cadena devuelven datos?
+  → R: Por los **días de la ventana que cubriría**, no por la primera que
+  responda. FedEx declara dos hechos en una etiqueta y cuarenta y dos en otra,
+  y Ford publica conteos de acciones que se detienen en 2011; quedarse con la
+  primera no vacía dejaba a esas empresas fuera del estudio.
+
 ### Sesión 2026-11-30
 
 - P: ¿Se mantiene el reparto de 22 base y 8 de estrés? → R: No. Pasa a **24 de
@@ -241,12 +259,21 @@ fecha de consulta.
   - **Grupo base** (24 empresas): seleccionadas por una regla escrita **antes**
     de observar resultados: pertenencia al S&P 500, cinco años completos de
     historia dentro de la ventana, y este reparto exacto por categoría de
-    calificación crediticia: **3** de AA o superior, **7** de A, **10** de BBB,
-    **3** de BB y **1** de B o inferior.
+    calificación crediticia: **3** de AA o superior, **7** de A, **11** de BBB,
+    **2** de BB y **1** de B o inferior.
 
     El reparto carga en los tramos de grado de inversión porque eso es lo que
     el S&P 500 contiene: exigir más empresas de grado especulativo obligaría a
     forzar una cuota que el índice no tiene.
+
+  Quedan excluidas además las empresas con **filial financiera cautiva**, por
+  el mismo motivo que los bancos y las aseguradoras: en ellas la deuda es
+  materia prima del negocio y no apalancamiento, así que el modelo las
+  trataría como al borde del default cuando solo están financiando a sus
+  clientes. El caso se detectó al ejecutar la descarga: General Motors y Ford
+  no declaran su deuda en ninguna etiqueta estándar, precisamente porque la de
+  GM Financial y Ford Credit es cartera de crédito. Por coherencia queda
+  excluida también CVS Health, cuya filial Aetna es una aseguradora.
   - **Grupo de estrés** (6 empresas): incluidas deliberadamente por haber
     atravesado un episodio de deterioro crediticio dentro de la ventana,
     entendido como una **rebaja de dos escalones o más** por parte de cualquier

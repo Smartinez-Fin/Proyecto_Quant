@@ -253,9 +253,7 @@ streamlit run app/streamlit_app.py
 ## Hoja de ruta
 
 - [x] Fase 0 — estructura del proyecto, entorno virtual y git
-- [ ] Fase 1 — descarga de datos (30 empresas, distintos ratings)
-  — *código terminado y verificado; pendiente recopilar los ratings y fijar el
-  universo*
+- [x] Fase 1 — descarga de datos (30 empresas, distintos ratings)
 - [ ] Fase 2 — modelo Merton/KMV con tests
 - [ ] Fase 3 — análisis vs ratings y eventos de estrés
 - [ ] Fase 4 — dashboard Streamlit y README final
@@ -269,16 +267,34 @@ streamlit run app/streamlit_app.py
 
 ### Estado actual (2026-12-01)
 
-**El código de la fase 1 está completo, fusionado en `main` y funcionando de
-punta a punta. Falta el universo definitivo, que es trabajo de recopilación.**
+**Fase 1 terminada: las 30 empresas descargadas, el panel construido y las 30
+aptas.**
 
 | | |
 |---|---|
-| Rama | `main`, con la fase 1 fusionada (PR #6 y #7) |
-| Tests | **194** en la suite normal, más 4 de integración marcadas `red` |
-| Módulos de `src/` | config, errores, modelos, entradas, sec, precios, tasas, vigencia, splits, panel, cobertura, data, investigar_ratings |
-| Ejecución real verificada | 3 empresas, 3.759 filas de panel, cobertura del 100 %, **cero violaciones del principio I** |
+| Panel diario | **37.590 filas**: 30 empresas × 1.253 días de cotización |
+| Empresas aptas | **30 de 30** (mínimo del 95 % de los días de mercado) |
+| Violaciones del principio I | **0** en 37.590 filas |
+| Tests | **197** en la suite normal, más 4 de integración marcadas `red` |
+| Duración de la descarga completa | 4,4 minutos, frente al límite de 60 de SC-006 |
 | Repositorio | **Público a propósito**: es un proyecto de portafolio |
+
+**Las 30 empresas tienen su calificación documentada con fuente primaria**: el
+informe anual de cada una, localizado y extraído con
+`src/investigar_ratings.py`. Las 6 del grupo de estrés tienen además dos
+fuentes, una en cada extremo de la ventana, con las que se mide la rebaja en
+lugar de suponerla.
+
+**El reparto final es 3 AA+ / 7 A / 11 BBB / 2 BB / 1 B− más 6 de estrés.**
+Cambió dos veces respecto al diseño inicial, y las dos por evidencia: primero
+porque solo seis empresas cumplen el criterio de estrés y siguen cotizando, y
+después porque General Motors y Ford quedaron excluidas al descubrirse que su
+deuda es cartera de crédito de sus filiales financieras.
+
+**Dos filas de `datos_entrada/ratings.csv` merecen una segunda lectura**: la
+calificación previa de Whirlpool, deducida de la narración de su 10-K sin
+estar citada literalmente, y el primer tramo de la rebaja de Intel, cuya única
+fuente es prensa.
 
 Los 194 tests se verificaron **desde `main` recién sincronizada**, lo que
 descarta el riesgo real de que algún fixture hubiera quedado fuera de un

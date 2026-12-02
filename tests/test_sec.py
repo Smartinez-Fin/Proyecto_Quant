@@ -131,10 +131,13 @@ def test_el_cliente_respeta_el_limite_en_cada_peticion() -> None:
     # El reloj real avanza microsegundos entre llamadas, asi que el limitador
     # tendra que esperar en la segunda.
     cli.obtener_hechos("0001045810", "deuda_corto")
+    peticiones_primera_vez = len(registro)
     cli.obtener_hechos("0001045810", "deuda_corto")
 
-    assert len(registro) == 2
-    assert esperas, "la segunda peticion inmediata debe haber esperado"
+    assert len(registro) == 2 * peticiones_primera_vez
+    assert len(esperas) >= peticiones_primera_vez, (
+        "cada peticion consecutiva inmediata debe haber esperado su turno"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -188,8 +191,13 @@ def test_un_ticker_desconocido_se_reporta() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_usa_la_primera_etiqueta_de_la_cadena() -> None:
-    """Si la etiqueta principal responde, no se piden las de respaldo."""
+def test_prefiere_la_etiqueta_principal_a_igualdad_de_cobertura() -> None:
+    """Con la misma cobertura gana la etiqueta preferida de la cadena.
+
+    Se consultan todos los candidatos a proposito, porque quedarse con el
+    primero que devuelva algo es la trampa que describe el test de FedEx. El
+    coste son mas peticiones; la ganancia, no elegir una etiqueta inservible.
+    """
     cuerpo = respuesta_sec(
         "DebtCurrent",
         [{"end": "2024-01-28", "filed": "2024-02-21", "val": 999, "accn": "a"}],
@@ -202,7 +210,53 @@ def test_usa_la_primera_etiqueta_de_la_cadena() -> None:
     assert len(hechos) == 1
     assert hechos[0].valor == 999.0
     assert hechos[0].etiqueta == "us-gaap:DebtCurrent"
-    assert len(registro) == 1, "no deberia pedir los respaldos"
+    assert len(registro) > 1, "la cadena completa se consulta"
+
+
+def test_elige_la_etiqueta_con_mas_periodos_en_la_ventana() -> None:
+    """**El caso real de FedEx.**
+
+    FedEx declara dos hechos en `LongTermDebtCurrent` y cuarenta y dos en
+    `LongTermDebtAndCapitalLeaseObligationsCurrent`. Quedarse con el primer
+    candidato que devuelva algo daba una cobertura del 1,5 % y la empresa
+    quedaba fuera del estudio sin que la etiqueta buena se llegara a probar.
+    """
+    pobre = respuesta_sec(
+        "LongTermDebtCurrent",
+        [
+            {"end": "2026-05-31", "filed": "2026-07-20", "val": 1676, "accn": "a"},
+            {"end": "2026-09-30", "filed": "2026-10-20", "val": 1700, "accn": "b"},
+        ],
+    )
+    rica = respuesta_sec(
+        "LongTermDebtAndCapitalLeaseObligationsCurrent",
+        [
+            {
+                "end": f"202{a}-{m:02d}-28",
+                "filed": f"202{a}-{m + 1:02d}-20",
+                "val": 1000 + m,
+                "accn": f"x{a}{m}",
+            }
+            for a in (2, 3, 4, 5)
+            for m in (2, 5, 8, 11)
+        ],
+    )
+    registro: list[str] = []
+    cli = cliente(
+        {
+            "LongTermDebtCurrent": (200, pobre),
+            "LongTermDebtAndCapitalLeaseObligationsCurrent": (200, rica),
+        },
+        registro,
+    )
+
+    hechos = cli.obtener_hechos("0001045810", "deuda_corto")
+
+    assert len(hechos) == 16, "debe ganar la etiqueta con mas periodos"
+    assert "CapitalLease" in hechos[0].etiqueta
+    assert any("por delante de las etiquetas preferidas" in a for a in cli.avisos), (
+        "usar un respaldo por cobertura tiene que quedar avisado"
+    )
 
 
 def test_un_404_pasa_al_siguiente_candidato() -> None:

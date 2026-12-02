@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import timedelta
 from typing import Callable
 
 from src import config
@@ -228,7 +229,9 @@ class ClienteSEC:
             )
 
         intentados: list[str] = []
-        for candidato in candidatos:
+        resultados: list[tuple[int, int, str, list[Hecho]]] = []
+
+        for prioridad, candidato in enumerate(candidatos):
             partes: list[tuple[Componente, list[Hecho]]] = []
             completo = True
             for componente in candidato:
@@ -241,19 +244,43 @@ class ClienteSEC:
             if not completo:
                 continue
 
+            nombre = " y ".join(c.nombre for c, _ in partes)
             combinados = self._combinar(partes, cik, concepto)
-            if combinados:
-                return combinados
-            intentados.append(
-                " y ".join(c.nombre for c, _ in partes) + " (sin periodos comunes)"
+            if not combinados:
+                intentados.append(f"{nombre} (sin periodos comunes)")
+                continue
+
+            dias = _dias_cubiertos(combinados)
+            intentados.append(f"{nombre} ({dias} dias)")
+            resultados.append((dias, -prioridad, nombre, combinados))
+
+        if not resultados:
+            raise DatoNoDisponible(
+                f"ninguna etiqueta de la cadena de {concepto!r} devolvio datos; "
+                f"se intento: {', '.join(intentados)}",
+                empresa=cik,
+                cuando=concepto,
             )
 
-        raise DatoNoDisponible(
-            f"ninguna etiqueta de la cadena de {concepto!r} devolvio datos; "
-            f"se intento: {', '.join(intentados)}",
-            empresa=cik,
-            cuando=concepto,
-        )
+        # Se elige el candidato que cubriría más días de la ventana, no el
+        # primero que devuelva algo. La diferencia no es teórica: FedEx
+        # declara dos hechos en `LongTermDebtCurrent` y cuarenta y dos en
+        # `LongTermDebtAndCapitalLeaseObligationsCurrent`, y Ford publica
+        # ocho conteos de acciones que se detienen en 2011. Quedarse con el
+        # primero que no esté vacío es la misma trampa que D-12 describe para
+        # la fuente de precios, cometida aquí dentro.
+        #
+        # El desempate respeta el orden de la cadena, de modo que a igualdad
+        # de cobertura gana la etiqueta preferida.
+        resultados.sort(reverse=True)
+        mejor = resultados[0]
+        if mejor[1] != 0:
+            self.avisos.append(
+                f"{cik}/{concepto}: se uso {mejor[2]} con {mejor[0]} periodos "
+                f"distintos en la ventana, por delante de las etiquetas "
+                f"preferidas. Candidatos: {', '.join(intentados)}"
+            )
+        return mejor[3]
 
     def _combinar(
         self,
@@ -305,6 +332,37 @@ class ClienteSEC:
             base = indices[0][clave]
             combinados.append(base._replace(valor=float(total), etiqueta=etiqueta))
         return combinados
+
+
+#: Antigüedad máxima admisible de un balance para considerarlo vigente. Un
+#: dato de hace más de un año y pico no describe la empresa de hoy.
+ANTIGUEDAD_MAXIMA = timedelta(days=400)
+
+
+def _dias_cubiertos(hechos: list[Hecho]) -> int:
+    """Días de la ventana que una serie de hechos llegaría a cubrir.
+
+    Es la medida que de verdad importa, y no el número de hechos ni el de
+    periodos distintos. Las dos alternativas se probaron y las dos fallaron:
+
+    - **Contar hechos** premia a la etiqueta más republicada, porque cada
+      informe repite los periodos anteriores como comparativos.
+    - **Contar periodos distintos** premia a la etiqueta con cobertura
+      reciente densa frente a la que empieza antes. Coca-Cola perdía así su
+      etiqueta buena, que arranca en 2021, a manos de otra que arranca en
+      2023 con más trimestres seguidos.
+
+    Se mide desde la primera publicación hasta el último periodo conocido más
+    el margen de antigüedad, recortado a la ventana. El margen es lo que
+    descarta las series obsoletas: las acciones que Ford publicó hasta 2011
+    cubrirían toda la ventana por arrastre, y no dicen nada de la empresa
+    actual.
+    """
+    if not hechos:
+        return 0
+    desde = max(config.VENTANA_INICIO, min(h.filed for h in hechos))
+    hasta = min(config.VENTANA_FIN, max(h.end for h in hechos) + ANTIGUEDAD_MAXIMA)
+    return max(0, (hasta - desde).days)
 
 
 def crear_cliente(

@@ -1,1 +1,31 @@
 ticker,cik,nombre,sector,grupo,categoria_rating,motivo
+WMT,0000104169,Walmart Inc.,Retail-Variety Stores,base,AA+,
+PG,0000080424,PROCTER & GAMBLE Co,"Soap, Detergents, Cleang Preparations, Perfumes, Cosmetics",base,AA+,
+CVX,0000093410,CHEVRON CORP,Petroleum Refining,base,AA+,
+KO,0000021344,COCA COLA CO,Beverages,base,A,
+PEP,0000077476,PEPSICO INC,Beverages,base,A,
+NKE,0000320187,"NIKE, Inc.",Rubber & Plastics Footwear,base,A,
+HON,0000773840,HONEYWELL INTERNATIONAL INC,Aircraft Engines & Engine Parts,base,A,
+DE,0000315189,DEERE & CO,Farm Machinery & Equipment,base,A,
+MDT,0001613103,Medtronic plc,Electromedical & Electrotherapeutic Apparatus,base,A,
+LIN,0001707925,LINDE PLC,Industrial Inorganic Chemicals,base,A,
+MCD,0000063908,MCDONALDS CORP,Retail-Eating  Places,base,BBB,
+LOW,0000060667,LOWES COMPANIES INC,Retail-Lumber & Other Building Materials Dealers,base,BBB,
+MO,0000764180,"ALTRIA GROUP, INC.",Cigarettes,base,BBB,
+DG,0000029534,DOLLAR GENERAL CORP,Retail-Variety Stores,base,BBB,
+BAX,0000010456,BAXTER INTERNATIONAL INC,Surgical & Medical Instruments & Apparatus,base,BBB,
+DOW,0001751788,DOW INC.,"Plastic Materials, Synth Resins & Nonvulcan Elastomers",base,BBB,
+FDX,0001048911,FEDEX CORP,Air Courier Services,base,BBB,
+KHC,0001637459,Kraft Heinz Co,"Canned, Frozen & Preservd Fruit, Veg & Food Specialties",base,BBB,
+DAL,0000027904,"DELTA AIR LINES, INC.","Air Transportation, Scheduled",base,BBB,
+RCL,0000884887,ROYAL CARIBBEAN CRUISES LTD,Water Transportation,base,BBB,
+EXPE,0001324424,"Expedia Group, Inc.",Transportation Services,base,BBB,
+UAL,0000100517,"United Airlines Holdings, Inc.","Air Transportation, Scheduled",base,BB,
+BBWI,0000701985,"Bath & Body Works, Inc.","Retail-Retail Stores, NEC",base,BB,
+NCLH,0001513761,Norwegian Cruise Line Holdings Ltd.,Water Transportation,base,B-,
+VFC,0000103379,V F CORP,"Men's & Boys' Furnishgs, Work Clothg, & Allied Garments",estres,,A- a BB por S&P entre 2022 y 2026: cinco escalones y cruce a especulativo
+WHR,0000106640,WHIRLPOOL CORP /DE/,Household Appliances,estres,,"Moody's de Ba1 a Ba2 y S&P de BB+ a BB en 2025-2026, ya en especulativo"
+MMM,0000066740,3M CO,Surgical & Medical Instruments & Apparatus,estres,,A+ a BBB+ por S&P entre 2021 y 2025: tres escalones
+SWK,0000093556,"STANLEY BLACK & DECKER, INC.","Cutlery, Handtools & General Hardware",estres,,A a BBB+ por S&P y Baa1 a Baa3 por Moody's: dos escalones en ambas
+EL,0001001250,ESTEE LAUDER COMPANIES INC,"Perfumes, Cosmetics & Other Toilet Preparations",estres,,A+ a A- por S&P y A1 a A3 por Moody's: dos escalones en ambas
+INTC,0000050863,INTEL CORP,Semiconductors & Related Devices,estres,,A- a BBB+ en 2024 y a BBB en agosto de 2025: dos escalones
