@@ -24,6 +24,7 @@ fase 2 (supuesto de la especificación).
 | `deuda_corto` | `float` | SEC XBRL | componente de `D` |
 | `deuda_largo` | `float` | SEC XBRL | componente de `D` |
 | `filed_deuda` | `date` | SEC | **auditoría**: fecha de publicación del dato de deuda |
+| `end_deuda` | `date` | SEC | **auditoría**: cierre contable del que sale la deuda, el más antiguo de sus dos componentes. Permite detectar un dato congelado, que `filed_deuda` no detecta |
 | `filed_acciones` | `date` | SEC | **auditoría**: fecha de publicación del dato de acciones |
 | `factor_split` | `float` | yfinance | **auditoría** |
 | `en_ventana_estudio` | `bool` | **NUEVO (FR-025)** | verdadero si `fecha >= VENTANA_INICIO` |

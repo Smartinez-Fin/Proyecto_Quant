@@ -47,6 +47,23 @@ RUTA_PROCESADO: Path = RUTA_DATOS / "procesado"
 #: Cobertura mínima para considerar una empresa apta para el modelo (FR-016).
 COBERTURA_MINIMA: float = 0.95
 
+#: Antigüedad máxima admisible, en días, del cierre contable del que sale la
+#: deuda vigente de un día del panel. Por encima de este umbral la empresa se
+#: marca no apta.
+#:
+#: Es la defensa que faltaba, y su ausencia dejó pasar un panel que usaba la
+#: deuda de FedEx de 2010 y la de Estée Lauder de 2012 como si estuvieran
+#: vigentes en 2024. La cobertura no lo detectaba porque contaba **valores
+#: presentes, no valores frescos**: `vigencia.valor_vigente` siempre devuelve
+#: algo si existe algún hecho anterior, así que una serie congelada salía al
+#: 100 %.
+#:
+#: El valor sale de los datos y no de una intuición: las empresas que solo
+#: publican la deuda en el 10-K anual llegan legítimamente a 400-423 días de
+#: antigüedad al final de su ciclo, y el patrón trimestral sano se queda en
+#: 130-150. 430 deja margen sobre el caso anual legítimo y descarta el resto.
+ANTIGUEDAD_MAXIMA_DEUDA: int = 430
+
 #: Objetivo de peticiones por segundo contra data.sec.gov. El límite de la SEC
 #: es 10; se usa 8 para dejar margen (FR-010, D-07).
 PETICIONES_POR_SEGUNDO: float = 8.0
@@ -142,14 +159,29 @@ ETIQUETAS: dict[str, tuple[tuple[Componente, ...], ...]] = {
             Componente("us-gaap", "CommercialPaper"),
         ),
     ),
+    # OJO con las restas. `LongTermDebt` es el total **incluida** la parte
+    # corriente, así que restársela es correcto y da la parte no corriente;
+    # verificado en 57 de 57 periodos de KO y 27 de 27 de WMT.
+    # `LongTermDebtAndCapitalLeaseObligations`, en cambio, **ya es** la parte no
+    # corriente: coincide exactamente con
+    # `...IncludingCurrentMaturities − ...Current` en 11 de 11 periodos de KO y
+    # 13 de 13 de LOW. Restarle la parte corriente era restar dos veces, y
+    # subestimaba la deuda a largo plazo de nueve empresas del universo —hasta
+    # un 11,5 % en KO—. Por eso ahora se usa sola.
     "deuda_largo": (
         (Componente("us-gaap", "LongTermDebtNoncurrent"),),
         (
             Componente("us-gaap", "LongTermDebt"),
             Componente("us-gaap", "LongTermDebtCurrent", signo=-1),
         ),
+        (Componente("us-gaap", "LongTermDebtAndCapitalLeaseObligations"),),
+        # Para las empresas que solo publican la variante con vencimientos
+        # corrientes incluidos, aquí la resta sí hace falta.
         (
-            Componente("us-gaap", "LongTermDebtAndCapitalLeaseObligations"),
+            Componente(
+                "us-gaap",
+                "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
+            ),
             Componente(
                 "us-gaap",
                 "LongTermDebtAndCapitalLeaseObligationsCurrent",

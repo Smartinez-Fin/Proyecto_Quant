@@ -25,6 +25,8 @@ COLUMNAS_COBERTURA = (
     "primer_dia",
     "ultimo_dia",
     "periodos_sin_deuda",
+    "antiguedad_maxima_deuda",
+    "fecha_peor_antiguedad",
     "etiquetas_usadas",
     "divisiones_aplicadas",
     "apta",
@@ -32,6 +34,36 @@ COLUMNAS_COBERTURA = (
 )
 
 CONCEPTOS_DEUDA = ("deuda_corto", "deuda_largo")
+
+
+def _antiguedad_maxima_deuda(del_ticker: pd.DataFrame):
+    """Antigüedad máxima del cierre contable de la deuda usada, y cuándo.
+
+    Mide, para cada día del panel, cuántos días habían pasado desde el cierre
+    del balance del que sale su deuda. **Es la comprobación que faltaba**: la
+    cobertura contaba valores presentes y no valores frescos, de modo que una
+    serie congelada en 2010 salía al 100 % porque `vigencia.valor_vigente`
+    siempre devuelve algo si existe algún hecho anterior.
+
+    No es una comprobación del principio I. Un dato de 2010 publicado en 2010 y
+    usado en 2024 no tiene ninguna fuga de información futura: el problema es
+    que no describe la empresa. Son dos defectos distintos y hacen falta las dos
+    comprobaciones.
+
+    Returns:
+        La pareja `(dias, fecha_del_peor_caso)`, o `(0, None)` si no hay datos.
+    """
+    if del_ticker.empty or "end_deuda" not in del_ticker.columns:
+        return 0, None
+
+    dias = (
+        pd.to_datetime(del_ticker["fecha"]) - pd.to_datetime(del_ticker["end_deuda"])
+    ).dt.days
+    if dias.empty or dias.isna().all():
+        return 0, None
+
+    posicion = dias.idxmax()
+    return int(dias.loc[posicion]), del_ticker.loc[posicion, "fecha"]
 
 
 def _dias_de_mercado(panel: pd.DataFrame, dias_mercado) -> int:
@@ -162,16 +194,31 @@ def calcular_cobertura(
             ultimo_dia = None
             factores = set()
 
-        apta = pct >= config.COBERTURA_MINIMA
-        if apta:
-            motivo = ""
-        elif cubiertos == 0:
-            motivo = "sin ningun dia en el panel: le falta algun insumo"
-        else:
-            motivo = (
+        antiguedad, fecha_peor = _antiguedad_maxima_deuda(del_ticker)
+
+        # Dos condiciones independientes: tener suficientes días, y que la
+        # deuda de esos días no esté congelada. La segunda no existía, y por eso
+        # un panel con la deuda de FedEx de 2010 pasó por bueno.
+        suficiente = pct >= config.COBERTURA_MINIMA
+        fresca = antiguedad <= config.ANTIGUEDAD_MAXIMA_DEUDA
+        apta = suficiente and fresca
+
+        motivos = []
+        if cubiertos == 0:
+            motivos.append("sin ningun dia en el panel: le falta algun insumo")
+        elif not suficiente:
+            motivos.append(
                 f"cobertura del {pct:.1%}, por debajo del "
                 f"{config.COBERTURA_MINIMA:.0%} exigido"
             )
+        if not fresca:
+            motivos.append(
+                f"la deuda vigente llega a tener {antiguedad} dias de "
+                f"antiguedad el {fecha_peor}, por encima del limite de "
+                f"{config.ANTIGUEDAD_MAXIMA_DEUDA}: el dato esta congelado, "
+                f"no ausente"
+            )
+        motivo = "; ".join(motivos)
 
         filas.append(
             {
@@ -183,6 +230,8 @@ def calcular_cobertura(
                 "primer_dia": primer_dia,
                 "ultimo_dia": ultimo_dia,
                 "periodos_sin_deuda": _periodos_sin_deuda(hechos, cik),
+                "antiguedad_maxima_deuda": antiguedad,
+                "fecha_peor_antiguedad": fecha_peor,
                 "etiquetas_usadas": _etiquetas_usadas(hechos, cik),
                 # Cuenta los factores acumulados distintos de uno observados
                 # en la ventana, es decir los "regimenes" de division por los
@@ -226,5 +275,27 @@ def resumen(cobertura: pd.DataFrame) -> str:
         lineas.append("Periodos sin dato de deuda:")
         for fila in sin_deuda.itertuples():
             lineas.append(f"  - {fila.ticker}: {fila.periodos_sin_deuda}")
+
+    if "antiguedad_maxima_deuda" in cobertura.columns:
+        # Se avisa por encima de 200 días aunque no haga no apta a la empresa:
+        # el patrón trimestral sano se queda en 130-150, así que pasar de 200
+        # significa que esa empresa solo publica la deuda una vez al año y
+        # conviene saberlo al leer su serie.
+        rancias = cobertura[cobertura["antiguedad_maxima_deuda"] > 200]
+        if not rancias.empty:
+            lineas.append("Antiguedad maxima de la deuda vigente:")
+            for fila in rancias.sort_values(
+                "antiguedad_maxima_deuda", ascending=False
+            ).itertuples():
+                limite = (
+                    " POR ENCIMA DEL LIMITE"
+                    if fila.antiguedad_maxima_deuda
+                    > config.ANTIGUEDAD_MAXIMA_DEUDA
+                    else ""
+                )
+                lineas.append(
+                    f"  - {fila.ticker}: {fila.antiguedad_maxima_deuda} dias "
+                    f"el {fila.fecha_peor_antiguedad}{limite}"
+                )
 
     return "\n".join(lineas)

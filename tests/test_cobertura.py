@@ -7,7 +7,7 @@ motivo, no ausentarse del informe.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 import pytest
@@ -27,13 +27,27 @@ UNIVERSO = pd.DataFrame(
 SIN_HECHOS = pd.DataFrame(columns=["cik", "concepto", "end", "etiqueta"])
 
 
-def panel_de(ticker: str, fechas: list[date], factor: float = 1.0):
-    """Panel minimo con las columnas que el informe necesita."""
+def panel_de(
+    ticker: str,
+    fechas: list[date],
+    factor: float = 1.0,
+    end_deuda: list[date] | date | None = None,
+):
+    """Panel minimo con las columnas que el informe necesita.
+
+    `end_deuda` es el cierre contable del que sale la deuda de cada dia. Si no
+    se indica, se supone fresco: el mismo dia, que es el mejor caso posible.
+    """
+    if end_deuda is None:
+        end_deuda = list(fechas)
+    elif isinstance(end_deuda, date):
+        end_deuda = [end_deuda] * len(fechas)
     return pd.DataFrame(
         {
             "fecha": fechas,
             "ticker": ticker,
             "factor_split": factor,
+            "end_deuda": end_deuda,
         }
     )
 
@@ -45,6 +59,77 @@ def dias(n: int, desde: str = "2024-01-02") -> list[date]:
 # ---------------------------------------------------------------------------
 # Nadie desaparece
 # ---------------------------------------------------------------------------
+
+
+def test_una_deuda_congelada_hace_no_apta_a_la_empresa() -> None:
+    """**El caso de FedEx y Estee Lauder.**
+
+    Cobertura del 100 %, ni un dia que falte, y la deuda que usa cada dia es la
+    de un balance de 2010. La comprobacion anterior daba esta empresa por buena
+    porque contaba valores presentes y no valores frescos.
+    """
+    fechas = dias(20)
+    panel = panel_de("AAA", fechas, end_deuda=date(2010, 2, 28))
+
+    informe = calcular_cobertura(panel, UNIVERSO, SIN_HECHOS)
+    fila = informe[informe["ticker"] == "AAA"].iloc[0]
+
+    assert fila["pct_cobertura"] == 1.0, "la cobertura por dias sigue siendo total"
+    assert not fila["apta"], "y aun asi no puede ser apta"
+    assert fila["antiguedad_maxima_deuda"] > 5000
+    assert "congelado" in fila["motivo_no_apta"]
+    assert fila["fecha_peor_antiguedad"] == max(fechas)
+
+
+def test_una_deuda_fresca_no_estorba() -> None:
+    """El patron trimestral sano, de 130 a 150 dias, pasa sin problema."""
+    fechas = dias(20)
+    panel = panel_de("AAA", fechas, end_deuda=fechas[0] - timedelta(days=140))
+
+    fila = calcular_cobertura(panel, UNIVERSO, SIN_HECHOS).iloc[0]
+
+    assert fila["apta"]
+    assert fila["motivo_no_apta"] == ""
+    assert 140 <= fila["antiguedad_maxima_deuda"] <= 170
+
+
+def test_el_caso_anual_legitimo_sigue_siendo_apto() -> None:
+    """Las empresas que solo publican la deuda en el 10-K llegan a ~420 dias.
+
+    El umbral se fijo en 430 justo para no castigarlas. Si esta prueba empieza a
+    fallar, el umbral se ha apretado demasiado.
+    """
+    fechas = dias(5)
+    panel = panel_de("AAA", fechas, end_deuda=fechas[0] - timedelta(days=420))
+
+    fila = calcular_cobertura(panel, UNIVERSO, SIN_HECHOS).iloc[0]
+
+    assert fila["antiguedad_maxima_deuda"] < config.ANTIGUEDAD_MAXIMA_DEUDA
+    assert fila["apta"]
+
+
+def test_el_resumen_nombra_las_series_rancias() -> None:
+    """FR-015: el analista tiene que verlo en pantalla, no solo en el archivo."""
+    panel = panel_de("AAA", dias(20), end_deuda=date(2010, 2, 28))
+
+    texto = resumen(calcular_cobertura(panel, UNIVERSO, SIN_HECHOS))
+
+    assert "Antiguedad maxima de la deuda vigente" in texto
+    assert "POR ENCIMA DEL LIMITE" in texto
+    assert "AAA" in texto
+
+
+def test_un_panel_sin_la_columna_de_antiguedad_no_revienta() -> None:
+    """Compatibilidad: un panel viejo se reporta con antiguedad cero."""
+    panel = pd.DataFrame(
+        {"fecha": dias(10), "ticker": "AAA", "factor_split": 1.0}
+    )
+
+    fila = calcular_cobertura(panel, UNIVERSO, SIN_HECHOS).iloc[0]
+
+    assert fila["antiguedad_maxima_deuda"] == 0
+    assert fila["fecha_peor_antiguedad"] is None
+    assert fila["apta"]
 
 
 def test_siempre_hay_una_fila_por_empresa_del_universo() -> None:

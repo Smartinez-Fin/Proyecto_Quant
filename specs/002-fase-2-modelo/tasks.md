@@ -155,34 +155,74 @@ Ver D-14 en [research.md](research.md).
 `fase-2-modelo`, y se agrupan juntas porque tocan los mismos tres archivos y
 comparten una sola re-descarga.
 
-- [ ] T017 Escribir un script de apoyo en el scratchpad que enumere con
+- [X] T017 Escribir un script de apoyo en el scratchpad que enumere con
       `companyfacts` todas las etiquetas de deuda que **realmente** usan MDT y
-      DE, que hoy devuelven cero periodos en las siete etiquetas probadas. Sin
-      este inventario no se sabe qué añadir a `config.ETIQUETAS`
-- [ ] T018 Ampliar `config.ETIQUETAS` con las etiquetas que T017 encuentre para
-      MDT y DE, manteniendo el orden de prioridad por fiabilidad del concepto
-- [ ] T019 Cambiar en `src/sec.py` la selección de cadena de **una cadena por
-      empresa** a **respaldo por periodo**: para cada `end`, usar la primera
-      cadena de la lista de prioridad que tenga un hecho para ese periodo.
-      Sustituye a `_dias_cubiertos`, que mide alcance y no densidad y por eso
-      puntuaba la ventana completa de FedEx con un hueco de quince años en medio
-- [ ] T020 Añadir en `src/sec.py` el aviso de **cambio de etiqueta con salto**:
+      DE. **Hecho el 2026-12-02**, con tres resultados:
+      (a) MDT publica `LongTermDebtAndCapitalLeaseObligations` en 23 periodos
+      con hueco máximo de 98 días, o sea densa, y el problema no era que
+      faltara la etiqueta;
+      (b) el «cero periodos» que MDT había dado antes era un **error del
+      script**, que usaba el CIK `0000064670` de Medtronic Inc., la entidad
+      estadounidense anterior a la redomiciliación de 2015, en lugar del
+      `0001613103` de Medtronic plc que el universo sí tiene bien. Los CIK se
+      leen ahora de `universo.csv` y no se escriben a mano;
+      (c) **DE no publica ninguna etiqueta densa de deuda a largo plazo**:
+      `LongTermDebtNoncurrent` se corta en 2022-05 y no hay sustituta. Ver la
+      decisión pendiente al final de esta fase
+- [X] T018 Corregir en `config.ETIQUETAS` la **semántica** de la cadena de
+      `deuda_largo`, que es un defecto distinto del de obsolescencia y se
+      descubrió al investigar MDT.
+      `LongTermDebtAndCapitalLeaseObligations` **ya es** la parte no corriente
+      —coincide exactamente con `...IncludingCurrentMaturities − ...Current` en
+      11 de 11 periodos de KO y 13 de 13 de LOW—, así que restarle la parte
+      corriente era **restar dos veces**. Afectaba a nueve empresas (MDT, DG,
+      HON, DOW, LOW, KHC, BAX, RCL, NCLH) y subestimaba su deuda a largo plazo
+      hasta un 11,5 %. En cambio `LongTermDebt` **sí** es el total y restarle la
+      parte corriente es correcto, verificado en 57 de 57 periodos de KO y 27 de
+      27 de WMT. Añadida además la variante
+      `...IncludingCurrentMaturities − ...Current` para las empresas que solo
+      publican esa
+- [X] T019 Cambiar en `src/sec.py` la selección de cadena a **dos niveles**:
+      etiqueta principal por cobertura real, y **relleno por periodo** con las
+      demás para los periodos que la principal no publica. El relleno es
+      subsidiario y no automático a propósito: aplicarlo sin más mezclaría
+      etiquetas de semántica distinta y produciría saltos de deuda que
+      parecerían eventos de crédito. `_dias_cubiertos` pasa a medir la **unión
+      de intervalos** `[filed, end + 400]` recortada a la ventana, en lugar del
+      tramo entre extremos, que medía alcance y no densidad y por eso puntuaba
+      la ventana completa de FedEx con un hueco de quince años en medio
+- [X] T020 Añadir en `src/sec.py` el aviso de **cambio de etiqueta con salto**:
       cuando dos periodos consecutivos usan etiquetas distintas y el valor salta
       más de un umbral, registrarlo. Mezclar `LongTermDebtNoncurrent` con
       `LongTermDebtAndCapitalLeaseObligations` introduce los arrendamientos
       financieros, y ese salto parecería un evento de deuda sin serlo. Mismo
       patrón que `splits.saltos_sospechosos`
-- [ ] T021 Añadir a `src/cobertura.py` la columna `antiguedad_maxima_deuda`, que
-      mide día a día `fecha − end` del hecho vigente, y un umbral de aptitud por
-      encima de ~430 días (el grupo de ~400-420 días es legítimo: empresas que
-      solo publican ese dato en el 10-K anual). **Es la defensa que faltaba**: la
-      que distingue «no hay dato» de «el dato está congelado»
+- [X] T021 Añadir a `src/cobertura.py` las columnas `antiguedad_maxima_deuda` y
+      `fecha_peor_antiguedad`, con el umbral de aptitud
+      `config.ANTIGUEDAD_MAXIMA_DEUDA = 430` días (el grupo de ~400-420 días es
+      legítimo: empresas que solo publican ese dato en el 10-K anual). **Es la
+      defensa que faltaba**: la que distingue «no hay dato» de «el dato está
+      congelado». Requiere que `src/panel.py` arrastre la columna `end_deuda`,
+      el cierre contable más antiguo de los dos componentes de la deuda, porque
+      `filed_deuda` sola no permite medir la antigüedad
 - [ ] T022 [P] Escribir en `tests/test_sec.py` y `tests/test_cobertura.py` las
       pruebas del arreglo: una cadena con hecho al principio y al final pero
       hueco en medio **no** debe ganar frente a una densa; el respaldo por
       periodo elige correctamente cuando una empresa cambia de etiqueta a mitad
       del periodo (caso KO); y `antiguedad_maxima_deuda` detecta una serie
-      congelada que la cobertura antigua daba por completa
+      congelada que la cobertura antigua daba por completa.
+      **Añadir también una prueba de la semántica de T018**: las 284 pruebas
+      pasaban con el error de la doble resta, porque los fixtures comprueban que
+      la cadena devuelve datos pero no qué significan. La prueba debe fijar, con
+      cifras reales de KO en un fixture, que la deuda a largo plazo de un
+      periodo es la parte no corriente y no esa parte menos la corriente.
+
+      **Estado: tres de las cuatro partes hechas.** Escritas en
+      `tests/test_sec.py` y `tests/test_cobertura.py`: la densidad frente al
+      alcance (tres pruebas de `_dias_cubiertos` más una de punta a punta), el
+      relleno por periodo con el caso KO y su aviso de salto, y la detección de
+      la serie congelada con su umbral y su resumen en pantalla. **Queda
+      pendiente la prueba de semántica con cifras reales de KO en un fixture**
 - [ ] T023 Añadir `VENTANA_INICIO_CALCULO = date(2020, 11, 1)` a `src/config.py`
       sin tocar `VENTANA_INICIO` ni `VENTANA_FIN`, que siguen definiendo la
       ventana del estudio (FR-025, D-12)
@@ -216,6 +256,114 @@ comparten una sola re-descarga.
 
 **Punto de control**: el panel ya es digno de confianza. Hasta aquí, cualquier
 número de la fase 2 sobre datos reales habría sido ficción.
+
+### RESUELTO: DE queda fuera y entra PFE
+
+El usuario decidió excluir DE, por el mismo criterio que GM y Ford. La sustituta
+se eligió **al revés de como entró DE**: comprobando primero que sus datos
+sirven y solo después documentando su calificación.
+
+Se probaron ocho candidatas de tramo A, todas no financieras y sin filial
+financiera cautiva —lo que descartó de entrada a Caterpillar, con Cat Financial,
+y a PACCAR, con PACCAR Financial—. El filtro de datos eliminó dos:
+
+- **ITW** alterna entre `DebtCurrent` y `ShortTermBorrowings + CommercialPaper`
+  **dentro de la ventana**, con saltos de valor del 34 %, el 162 % y el 45 %.
+  Produciría eventos de crédito falsos en el periodo de estudio.
+- **APD** cambia de etiqueta catorce veces, con saltos de hasta el 16 %, y llega
+  a 417 días de antigüedad, a trece del umbral.
+
+El filtro de fuente primaria eliminó cinco más: **EMR, UNP, TXN, DHR, TMO, WM y
+ACN no publican su propia calificación en el 10-K**. Y dos aparentes aciertos
+eran falsos positivos que el extractor detecta pero que no son la calificación
+de la empresa: el `AA-` de UNP es la calificación media de su **cartera de
+pensiones**, y el `A-` de GILD es el mínimo exigido a sus **contrapartes de
+derivados**. Sin leer el contexto, cualquiera de los dos habría entrado como
+dato bueno.
+
+Quedaron tres con cita literal en su 10-K: ECL (A-/A3/A-), BMY (A/A2) y
+PFE (A/A2). Se eligió **PFE**:
+
+| | ECL | BMY | **PFE** |
+|---|---|---|---|
+| Avisos del cliente | 10 (todos de 2008-2012) | 6 | **1** |
+| Antigüedad máxima | 147 d | 136 d | 150 d |
+| Días cubiertos | 1826/1826 | 1826/1826 | 1826/1826 |
+| Calentamiento desde 2020-11 | 269 días | 269 días | 269 días |
+| `D/E` | 0,084 | 0,180 | **0,209** |
+
+Razones de la elección, por orden:
+
+1. **Los datos más limpios de todas las candidatas**: un solo aviso.
+2. **Aporta un sector que el universo no tenía**: farmacéutico (SIC 2834). ECL
+   es SIC 2840, la misma familia que EL y PG, así que aportaba menos variedad.
+3. **Su apalancamiento de 0,209 ocupa casi el hueco que deja DE** (0,247), de
+   modo que el espectro de apalancamiento del universo no se abre un agujero.
+4. **Es un caso de prueba de FR-017 incorporado**: PFE cayó un 33,5 % en la
+   ventana y un 41,4 % desde su máximo, con mínimo en 19,18 frente a un pico de
+   46,74, **y su calificación siguió en A/A2**. Es exactamente la configuración
+   en la que la deriva estimada dispara la probabilidad de default sin que el
+   crédito se haya deteriorado, que es lo que justifica publicar también la
+   medida con `μ = r`.
+
+La calificación de PFE está documentada **en los dos extremos de la ventana**,
+como el grupo de estrés: su 10-K de 2021-02-25, el vigente al empezar el
+estudio, dice `A+` y `A2`, y el de 2026-02-26 dice `A` y `A2`. S&P la bajó un
+escalón dentro de la ventana y Moody's no la movió, así que sus filas llevan
+`rebaja` y `sin_cambios` respectivamente, y no se le atribuye una estabilidad
+que no tuvo. Un escalón está muy por debajo del criterio del grupo de estrés, de
+modo que sigue siendo una empresa base.
+
+- [X] T030b Sustituir DE por PFE en `datos_entrada/universo.csv` y
+      `datos_entrada/ratings.csv`, con sus cuatro filas de calificación y las
+      dos URL de fuente primaria. `entradas.cargar_y_validar` pasa: 30 empresas,
+      reparto 3/7/11/2/1 intacto y grupo de estrés sin tocar
+
+### Defecto de procedencia encontrado al hacer esto
+
+`investigar_ratings.ultimo_informe` **solo lee `filings.recent`** de la API de
+presentaciones de la SEC, que cubre aproximadamente el último millar de
+documentos. Los 10-K anteriores viven en los archivos paginados que la propia
+respuesta lista en `filings.files`, y la función no los recorre: pedirle el 10-K
+de PFE anterior a 2021-11-25 falla con `DatoNoDisponible`.
+
+La consecuencia alcanza a datos ya versionados. Las filas de calificación **al
+inicio de la ventana** del grupo de estrés —VFC, MMM, SWK, EL y WHR— se
+generaron con `url or r["url"]`, donde `r["url"]` es el 10-K **más reciente** de
+la empresa. Es decir: **nueve filas citan como fuente un documento que no
+contiene la calificación que afirman**, porque el documento es de 2025 o 2026 y
+la calificación es de 2021 o 2022.
+
+No es un dato falso: las calificaciones pueden ser correctas. Es una **cita que
+no sostiene lo que afirma**, que para el principio III es igual de grave, y es
+el mismo tipo de defecto que la deuda congelada: una fuente que parece válida y
+no lo es.
+
+- [ ] T030c Ampliar `investigar_ratings.ultimo_informe` para recorrer los
+      archivos paginados de `filings.files`, y rehacer con el 10-K correcto las
+      nueve filas de inicio de ventana del grupo de estrés. El script del
+      scratchpad ya demuestra que la paginación funciona: encontró 31 informes
+      10-K de PFE, 26 anteriores a 2021-11-25
+
+### Decisión ya resuelta: qué pasaba con DE (Deere)
+
+T017 encontró que Deere **no publica ningún saldo consolidado de deuda a largo
+plazo** como hecho XBRL simple: `LongTermDebtNoncurrent` se corta en mayo de
+2022 y las únicas etiquetas densas que le quedan son `DebtCurrent` y
+`SecuredDebt`, que es deuda titulizada de su filial financiera.
+
+La causa es estructural y no técnica: Deere presenta su balance **separando
+Equipment Operations de Financial Services**, porque John Deere Capital
+Corporation es una financiera. Los totales consolidados van cualificados por
+dimensión y por eso no aparecen en `companyfacts`.
+
+Es **el mismo motivo por el que General Motors y Ford quedaron excluidas** del
+universo en la fase 1: su deuda es cartera de crédito de una filial financiera y
+el modelo estructural pierde sentido. Si ese criterio se aplicó a GM y Ford, la
+coherencia pide aplicarlo también a DE.
+
+El usuario eligió excluirla. Entra PFE en su lugar, con el proceso de selección
+descrito arriba.
 
 ---
 
@@ -432,8 +580,12 @@ diagnóstico y la 3 añade dos columnas. Se pueden entregar por separado.
 
 ## Notas
 
-- **56 tareas**, de las que **16 están hechas**: T001 a T016. La fase 2
-  fundacional (matemática) está **completa y validada**
+- **56 tareas**, de las que **21 están hechas**: T001 a T021, salvo T022 que
+  está a tres cuartos. La fase 2 fundacional (matemática) está **completa y
+  validada**, y el arreglo de la selección de etiquetas también
+- **DE queda excluida y entra PFE** (T030b, hecho), por el mismo criterio que GM
+  y Ford. Apareció además un defecto de procedencia en nueve filas del grupo de
+  estrés, pendiente en T030c
 - Las tareas de la fase 2b van en **rama nueva de la fase 1**, no en
   `fase-2-modelo`
 - El orden T008 antes de T009 no es un detalle: el caso de referencia de la

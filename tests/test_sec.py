@@ -7,7 +7,7 @@ limitador tambien, de modo que la suite es rapida y determinista (D-10).
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -18,7 +18,8 @@ from src.errores import (
     DatoNoDisponible,
     FuenteInaccesible,
 )
-from src.sec import ClienteSEC, Limitador, crear_cliente
+from src.modelos import Hecho
+from src.sec import ClienteSEC, Limitador, _dias_cubiertos, crear_cliente
 
 FIXTURES = Path(__file__).parent / "fixtures"
 UA = "Pruebas pruebas@ejemplo.com"
@@ -69,6 +70,25 @@ def cliente(respuestas: dict, registro: list[str], **kwargs) -> ClienteSEC:
         esperar=lambda _: None,
         **kwargs,
     )
+
+
+def hechos_trimestrales(
+    desde: date, hasta: date, valor: float = 1000.0
+) -> list[dict]:
+    """Serie trimestral densa, publicada dos meses despues de cada cierre."""
+    salida: list[dict] = []
+    fin, indice = desde, 0
+    while fin <= hasta:
+        salida.append(
+            {
+                "end": fin.isoformat(),
+                "filed": (fin + timedelta(days=60)).isoformat(),
+                "val": valor + indice,
+                "accn": f"acc-{indice}",
+            }
+        )
+        fin, indice = fin + timedelta(days=91), indice + 1
+    return salida
 
 
 # ---------------------------------------------------------------------------
@@ -252,11 +272,173 @@ def test_elige_la_etiqueta_con_mas_periodos_en_la_ventana() -> None:
 
     hechos = cli.obtener_hechos("0001045810", "deuda_corto")
 
-    assert len(hechos) == 16, "debe ganar la etiqueta con mas periodos"
-    assert "CapitalLease" in hechos[0].etiqueta
-    assert any("por delante de las etiquetas preferidas" in a for a in cli.avisos), (
+    por_etiqueta: dict[str, int] = {}
+    for hecho in hechos:
+        por_etiqueta[hecho.etiqueta] = por_etiqueta.get(hecho.etiqueta, 0) + 1
+
+    assert por_etiqueta["us-gaap:LongTermDebtAndCapitalLeaseObligationsCurrent"] == 16, (
+        "la etiqueta con mas cobertura debe ser la principal"
+    )
+    # Los dos periodos de 2026 que la principal no publica se rellenan con el
+    # otro candidato, en lugar de quedar sin dato. Antes se descartaban.
+    assert por_etiqueta["us-gaap:LongTermDebtCurrent"] == 2
+    assert len(hechos) == 18
+
+    assert any("como etiqueta principal" in a for a in cli.avisos), (
         "usar un respaldo por cobertura tiene que quedar avisado"
     )
+    assert any("periodo(s) rellenados" in a for a in cli.avisos), (
+        "rellenar con otra etiqueta tiene que quedar avisado"
+    )
+    assert any("cambio de etiqueta entre" in a for a in cli.avisos), (
+        "el salto de valor del cambio de etiqueta tiene que quedar medido"
+    )
+
+
+def test_dias_cubiertos_mide_densidad_y_no_alcance() -> None:
+    """**El defecto que congelo la deuda de FedEx hasta 2026.**
+
+    La medida anterior iba de la primera publicacion al ultimo periodo mas el
+    margen, de modo que un hecho de 2010 y otro de 2026 puntuaban la ventana
+    entera aunque entre medias hubiera quince anios sin dato. La union de
+    intervalos no se deja enganiar: un hueco en los datos es un hueco en la
+    union.
+    """
+    antiguo = Hecho(end=date(2010, 2, 28), filed=date(2010, 3, 19), valor=1668.0)
+    reciente = Hecho(end=date(2026, 5, 31), filed=date(2026, 7, 20), valor=23293.0)
+
+    ventana = (config.VENTANA_FIN - config.VENTANA_INICIO).days
+    cubiertos = _dias_cubiertos([antiguo, reciente])
+
+    assert cubiertos < 200, "dos hechos a quince anios de distancia no cubren nada"
+    assert cubiertos < ventana / 4
+
+
+def test_dias_cubiertos_descarta_el_hecho_obsoleto() -> None:
+    """Un dato de 2010 no describe la empresa de 2024, por mucho que exista."""
+    assert (
+        _dias_cubiertos(
+            [Hecho(end=date(2010, 2, 28), filed=date(2010, 3, 19), valor=1.0)]
+        )
+        == 0
+    )
+
+
+def test_dias_cubiertos_respeta_el_principio_i() -> None:
+    """Un hecho no cubre los dias anteriores a su publicacion."""
+    hecho = Hecho(end=date(2024, 6, 30), filed=date(2024, 8, 1), valor=1.0)
+    cubiertos = _dias_cubiertos([hecho])
+    assert cubiertos == (
+        min(config.VENTANA_FIN, date(2024, 6, 30) + timedelta(days=400))
+        - date(2024, 8, 1)
+    ).days + 1
+
+
+def test_una_serie_densa_gana_a_una_con_hueco_en_medio() -> None:
+    """**El caso de FedEx y Estee Lauder, de punta a punta.**
+
+    `LongTermDebtNoncurrent` es la etiqueta preferida de la cadena, pero si solo
+    tiene datos de 2010 y de 2026 no puede ser la principal: entre medias el
+    panel usaria la cifra de 2010 como si estuviera vigente.
+    """
+    hueco = respuesta_sec(
+        "LongTermDebtNoncurrent",
+        [
+            {"end": "2010-02-28", "filed": "2010-03-19", "val": 1668, "accn": "a"},
+            {"end": "2026-05-31", "filed": "2026-07-20", "val": 23293, "accn": "b"},
+        ],
+    )
+    densa = respuesta_sec(
+        "LongTermDebtAndCapitalLeaseObligations",
+        hechos_trimestrales(date(2021, 11, 30), date(2026, 9, 30), 20000.0),
+    )
+    registro: list[str] = []
+    cli = cliente(
+        {
+            "LongTermDebtNoncurrent.json": (200, hueco),
+            "LongTermDebtAndCapitalLeaseObligations.json": (200, densa),
+        },
+        registro,
+    )
+
+    hechos = cli.obtener_hechos("0001048911", "deuda_largo")
+
+    principales = [
+        h
+        for h in hechos
+        if h.etiqueta == "us-gaap:LongTermDebtAndCapitalLeaseObligations"
+    ]
+    assert len(principales) >= 19, "la densa debe ser la principal"
+    assert any("como etiqueta principal" in a for a in cli.avisos)
+
+    # El hecho de 2010 no se usa para ningun periodo que la densa cubra, y el
+    # de 2026 tampoco, porque la densa llega hasta septiembre de 2026.
+    assert not any(h.end == date(2010, 2, 28) for h in principales)
+
+
+def test_rellena_los_periodos_que_la_principal_no_publica() -> None:
+    """**El caso de Coca-Cola: ninguna etiqueta cubre la ventana completa.**
+
+    KO usa `LongTermDebtNoncurrent` hasta marzo de 2024 y despues deja de
+    usarla; `LongTermDebtAndCapitalLeaseObligations` solo arranca a finales de
+    2023. Con una sola etiqueta por empresa, su deuda quedaba congelada en 2024.
+    """
+    primera = respuesta_sec(
+        "LongTermDebtNoncurrent",
+        hechos_trimestrales(date(2021, 4, 2), date(2024, 3, 29), 35000.0),
+    )
+    segunda = respuesta_sec(
+        "LongTermDebtAndCapitalLeaseObligations",
+        hechos_trimestrales(date(2023, 12, 31), date(2026, 10, 2), 42000.0),
+    )
+    registro: list[str] = []
+    cli = cliente(
+        {
+            "LongTermDebtNoncurrent.json": (200, primera),
+            "LongTermDebtAndCapitalLeaseObligations.json": (200, segunda),
+        },
+        registro,
+    )
+
+    hechos = cli.obtener_hechos("0000021344", "deuda_largo")
+    etiquetas = {h.etiqueta for h in hechos}
+
+    assert etiquetas == {
+        "us-gaap:LongTermDebtNoncurrent",
+        "us-gaap:LongTermDebtAndCapitalLeaseObligations",
+    }, "las dos etiquetas tienen que aparecer: ninguna cubre la ventana sola"
+
+    ultimo = max(h.end for h in hechos)
+    assert ultimo >= date(2026, 1, 1), "la serie ya no se congela en 2024"
+
+    assert any("periodo(s) rellenados" in a for a in cli.avisos)
+    assert any(
+        "cambio de etiqueta entre" in a and "salto de valor" in a
+        for a in cli.avisos
+    ), "mezclar etiquetas tiene que avisar del salto, no aplicarse en silencio"
+
+
+def test_el_relleno_conserva_las_reexpresiones() -> None:
+    """Un periodo con dos publicaciones las mantiene las dos.
+
+    Elegir entre reexpresiones es trabajo de `src/vigencia.py`, que conoce la
+    fecha de referencia. Si el cliente se quedara con una sola, el principio I
+    dejaria de poder aplicarse.
+    """
+    cuerpo = respuesta_sec(
+        "DebtCurrent",
+        [
+            {"end": "2024-03-31", "filed": "2024-05-01", "val": 100, "accn": "a"},
+            {"end": "2024-03-31", "filed": "2024-08-01", "val": 110, "accn": "b"},
+        ],
+    )
+    registro: list[str] = []
+    cli = cliente({"DebtCurrent.json": (200, cuerpo)}, registro)
+
+    hechos = cli.obtener_hechos("0001045810", "deuda_corto")
+
+    assert len(hechos) == 2
+    assert {h.valor for h in hechos} == {100.0, 110.0}
 
 
 def test_un_404_pasa_al_siguiente_candidato() -> None:

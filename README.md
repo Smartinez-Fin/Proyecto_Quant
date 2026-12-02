@@ -366,11 +366,51 @@ Dos, las dos con dientes:
   completo. Los hechos de la SEC llegan hasta 2009. Solo los precios hay que
   volver a pedirlos para extender el panel.
 
+#### Cambio en el universo: sale Deere, entra Pfizer
+
+Deere **no publica ningún saldo consolidado de deuda a largo plazo** como hecho
+XBRL simple: separa Equipment Operations de Financial Services porque John Deere
+Capital Corporation es una financiera, y los totales van cualificados por
+dimensión. Es el mismo motivo por el que General Motors y Ford quedaron
+excluidas, así que la coherencia pedía aplicar el criterio también aquí.
+
+La sustituta se eligió **al revés de como entró DE**: comprobando primero que
+sus datos sirven y solo después documentando su calificación. De ocho candidatas
+de tramo A, el filtro de datos descartó a ITW —alterna etiquetas dentro de la
+ventana con saltos del 34 %, 162 % y 45 %— y a APD, y el de fuente primaria
+descartó a EMR, UNP, TXN, DHR, TMO, WM y ACN, que **no publican su propia
+calificación en el 10-K**. Dos aparentes aciertos eran falsos positivos: el
+`AA-` de UNP es la calificación media de su cartera de pensiones y el `A-` de
+GILD el mínimo exigido a sus contrapartes de derivados.
+
+Entra **PFE**, con los datos más limpios de todas las candidatas —un solo
+aviso—, un sector que el universo no tenía, y un apalancamiento de 0,209 que
+ocupa casi el hueco de DE (0,247). Trae además un caso de prueba incorporado de
+la medida con `μ = r`: **cayó un 41,4 % desde su máximo con la calificación
+intacta en A/A2**, que es exactamente cuando la deriva estimada dispara la
+probabilidad de default sin deterioro de crédito.
+
+Su calificación está documentada en los dos extremos de la ventana: `A+/A2` en
+el 10-K de 2021 y `A/A2` en el de 2026, de modo que la rebaja de un escalón de
+S&P queda registrada en lugar de atribuirle una estabilidad que no tuvo.
+
+#### Defecto de procedencia pendiente
+
+`investigar_ratings.ultimo_informe` solo lee `filings.recent` de la API de la
+SEC, que cubre el último millar de documentos, y no recorre los archivos
+paginados de `filings.files`. Por eso **nueve filas del grupo de estrés citan
+como fuente el 10-K más reciente de la empresa en lugar del vigente al inicio de
+la ventana**, que es el que contiene la calificación que afirman. Las
+calificaciones pueden ser correctas; la cita no sostiene lo que dice, que para
+el principio III es igual de grave.
+
 #### Siguiente paso
 
-T017 a T029: el arreglo de la obsolescencia de la deuda y la extensión del panel
-un año hacia atrás, **en una rama nueva de la fase 1** y con su propio pull
-request, por tratarse de una fase ya cerrada.
+T022 (la prueba de semántica con cifras de KO), T023 a T029 (la extensión del
+panel un año hacia atrás y la re-ejecución de la descarga) y T030c (la
+paginación del extractor de calificaciones), **en la rama
+`arreglo-vigencia-deuda`** y con su propio pull request, por tratarse de una
+fase ya cerrada.
 
 ---
 
