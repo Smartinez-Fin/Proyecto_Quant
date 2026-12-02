@@ -99,33 +99,33 @@ Es por donde hay que empezar.
       muy por debajo de `D`, donde `N(d₁)` se anula por desbordamiento y Newton
       puro dividiría por cero. Es el caso de NCLH y VFC, no el de Walmart, y es
       la razón de que el solucionador sea salvaguardado
-- [ ] T011 Implementar `src/volatilidad.py` con `indices_ventana`,
+- [X] T011 Implementar `src/volatilidad.py` con `indices_ventana`,
       `saltos_de_cotizacion`, `log_retornos`, `volatilidad_anualizada` y
       `deriva_anualizada`. La ventana es `[t−252, t]` en observaciones, da 252
       retornos, y **ninguna fecha puede ser posterior a `t`**. Cada función
       declara en su docstring qué fecha usa como referencia temporal, como exige
       el principio I. Ver D-04, D-05 y D-06 en [research.md](research.md)
-- [ ] T012 [P] Escribir `tests/test_volatilidad.py`: la ventana devuelve 253
+- [X] T012 [P] Escribir `tests/test_volatilidad.py`: la ventana devuelve 253
       observaciones terminando en `fecha_fin`; devuelve `None` con menos de 252
       retornos previos en lugar de una ventana corta; la anualización usa 252 y
       no 365; y un retorno que abarca 3 días entra dividido por `√3` en la
       volatilidad y por `3` en la media. Restricciones en
       [data-model.md](data-model.md), `Ventana de estimación.fechas`
-- [ ] T013 Ejecutar la **prueba de mutación obligatoria** de SC-011: desplazar un
+- [X] T013 Ejecutar la **prueba de mutación obligatoria** de SC-011: desplazar un
       día hacia el futuro el límite superior de la rebanada en
       `volatilidad.indices_ventana`, correr `pytest tests/test_volatilidad.py`,
       comprobar que **fallan** pruebas, deshacer el cambio y confirmar que vuelve
       a pasar todo. Anotar el número de fallos en el README, igual que se hizo en
       la fase 1 con `vigencia.py` y `splits.py`. Añadir `src.volatilidad` a la
       tupla `MODULOS_SIN_EFECTOS` de `tests/test_formulas.py`
-- [ ] T014 Implementar `src/iteracion.py` con la NamedTuple `ResultadoIteracion`,
+- [X] T014 Implementar `src/iteracion.py` con la NamedTuple `ResultadoIteracion`,
       la función `sigma_inicial` (`σ_E·E/(E+D)` con `E` y `D` del día estimado,
       D-10) y `iterar_vassalou_xing`. Al agotar `ITERACIONES_MAXIMAS_SIGMA`
       devuelve `convergio=False` y `sigma_v=nan`, **nunca** la última
       aproximación. Campos y reglas en [data-model.md](data-model.md), entidad
       «Resultado de iteración». Añadir `src.iteracion` a la tupla
       `MODULOS_SIN_EFECTOS` de `tests/test_formulas.py`
-- [ ] T015 [P] Escribir `tests/test_iteracion.py`: la iteración converge y
+- [X] T015 [P] Escribir `tests/test_iteracion.py`: la iteración converge y
       `variacion_final < 1e-4`; una serie construida para no converger devuelve
       `convergio=False` y `sigma_v=nan`; `residuo_maximo < 1e-10` cuando
       converge; `valores >= patrimonio` y `valores <= patrimonio + D·e^{−rT}` en
@@ -138,6 +138,10 @@ Es por donde hay que empezar.
 
 **Punto de control**: la matemática está validada contra el caso de referencia de
 la constitución. Sin esto, nada de lo que sigue tiene valor.
+
+**Alcanzado el 2026-12-02.** 84 pruebas de la fase 2, 284 en total. Las dos
+mutaciones hacen fallar pruebas: el signo del término de varianza rompe 3, y el
+desplazamiento de la ventana al futuro rompe 4.
 
 ---
 
@@ -428,7 +432,8 @@ diagnóstico y la 3 añade dos columnas. Se pueden entregar por separado.
 
 ## Notas
 
-- **56 tareas**, de las que **11 están hechas** (T001-T010 y T016)
+- **56 tareas**, de las que **16 están hechas**: T001 a T016. La fase 2
+  fundacional (matemática) está **completa y validada**
 - Las tareas de la fase 2b van en **rama nueva de la fase 1**, no en
   `fase-2-modelo`
 - El orden T008 antes de T009 no es un detalle: el caso de referencia de la

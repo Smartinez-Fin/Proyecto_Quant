@@ -299,8 +299,12 @@ def test_la_volatilidad_escalar_se_difunde_sobre_la_ventana() -> None:
 # FR-022: importar no tiene efectos secundarios
 # --------------------------------------------------------------------------
 
-#: Se amplía con `src.volatilidad` y `src.iteracion` cuando existan (T011, T014).
-MODULOS_SIN_EFECTOS = ("src.formulas", "src.escritura")
+MODULOS_SIN_EFECTOS = (
+    "src.formulas",
+    "src.escritura",
+    "src.volatilidad",
+    "src.iteracion",
+)
 
 
 @pytest.mark.parametrize("modulo", MODULOS_SIN_EFECTOS)

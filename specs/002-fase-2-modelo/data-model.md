@@ -100,6 +100,14 @@ Lo que devuelve el bucle de Vassalou-Xing para una ventana.
 | `variacion_final` | `float` | `abs(σ_V^(k+1) − σ_V^(k))` del último paso |
 | `residuo_maximo` | `float` | `max(abs(E(V) − E_obs) / E_obs)` de la ventana |
 | `retornos_multidia` | `int` | retornos de la ventana con `Δ > 1` día de cotización (D-06) |
+| `motivo` | `str` | cadena vacía si convergió; si no, el motivo de descarte que `merton.py` debe registrar |
+
+**Sobre `motivo`**: no estaba en el diseño inicial y se añadió al implementar. La
+iteración puede terminar mal de **dos formas distintas** —agotar las iteraciones,
+o converger a una volatilidad degenerada por debajo del umbral— y quien llama no
+puede distinguirlas mirando el resto de los campos: en los dos casos `sigma_v`
+es `nan` y `convergio` es falso. Devolver el motivo desde donde se conoce evita
+que `merton.py` tenga que deducirlo.
 
 **Reglas**
 

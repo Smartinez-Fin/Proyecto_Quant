@@ -285,6 +285,97 @@ streamlit run app/streamlit_app.py
 
 ### Estado actual (2026-12-01)
 
+### Sesión del 2026-12-02 — fase 2 especificada, planificada y arrancada
+
+**Estado: la matemática del modelo está construida y validada. Los resultados
+sobre datos reales están bloqueados por un defecto de la fase 1 que se encontró
+en esta sesión.**
+
+| | |
+|---|---|
+| Especificación | 27 requisitos funcionales, 11 criterios de éxito, 11 casos límite |
+| Plan y diseño | `plan.md`, `research.md` con 14 decisiones, `data-model.md`, dos contratos, `quickstart.md` |
+| Tareas | 56, de las que **16 completadas** |
+| Código nuevo | `src/formulas.py`, `src/volatilidad.py`, `src/iteracion.py`, `src/escritura.py` |
+| Tests | **284** en la suite normal, más 4 marcadas `red` |
+| Dependencias nuevas | **ninguna** |
+
+#### Defecto encontrado en los datos de la fase 1 (bloqueante)
+
+Al calcular el apalancamiento del panel para elegir ejemplos de documentación,
+FedEx salió con un `D/E` del **1,9 %** cuando tiene ~23 000 M$ de deuda a largo
+plazo y ~73 000 M$ de capitalización. La causa: **el panel usaba la deuda de
+2010**. Estée Lauder usaba la de **2012**.
+
+Midiendo día a día la antigüedad del hecho contable vigente, **30 de las 60
+series de deuda** se quedan congeladas en algún momento del periodo, y doce de
+forma grave: FDX 5.983 días, EL 5.350, MDT 2.124, CVX 1.788, DE 1.667, MCD
+1.515, DG 1.512, BBWI 1.123, KO 969, LOW 754 y EXPE 586.
+
+Fallaron tres defensas a la vez:
+
+1. `sec._dias_cubiertos` medía **alcance, no densidad**: un hecho en 2009 y otro
+   en 2026 puntuaban la ventana completa aunque hubiera un hueco de quince años
+   en medio.
+2. La cobertura contaba **valores presentes, no valores frescos**.
+3. **No existía ninguna medida de antigüedad**, que es la que distingue «no hay
+   dato» de «el dato está congelado».
+
+**No es una violación del principio I**: el valor de 2010 estaba publicado antes
+de la fecha en que se usa, así que no hay fuga de información futura. Es un
+defecto de vigencia. Sí incumple el principio IV, que prohíbe sustituir en
+silencio datos incompletos por datos cacheados sin que quede registrado.
+
+El arreglo se comprobó viable con 42 consultas a la SEC: para FDX y EL la cadena
+correcta **ya estaba** en `config.ETIQUETAS` como candidata número tres, con 23
+periodos y hueco máximo de 92 a 122 días. Pero KO, MDT y DE no tienen **ninguna**
+etiqueta que cubra la ventana completa —KO cambió de etiqueta en 2024—, lo que
+revela un problema de diseño y no de métrica: el código elige una cadena por
+empresa para todo el periodo y los datos exigen elegirla **por periodo**.
+
+#### Pruebas de mutación
+
+Dos, las dos con dientes:
+
+- **Invertir el signo del término de varianza** en la distancia al default, que
+  es el error clásico de este modelo porque produce números plausibles pero
+  equivocados: **3 pruebas fallan**, entre ellas el caso de referencia y la que
+  reproduce la expresión término a término.
+- **Desplazar la ventana de estimación un día hacia el futuro** en
+  `volatilidad.indices_ventana`, que es la fuga de información que el principio I
+  prohíbe (SC-011): **4 pruebas fallan**, entre ellas la que verifica
+  directamente que ninguna fecha de la ventana es posterior al día estimado.
+
+#### Otros hallazgos de la sesión
+
+- El valor exacto del caso de referencia es `DD = 1.0157177565710487` y
+  `PD = 0.15488190493561182`. El que se había deducido a mano para el plan era
+  erróneo en los últimos dígitos, y SC-001 tal como estaba redactado —error
+  menor que una centésima frente al `1.0` de la constitución— **era imposible de
+  cumplir**, porque el valor exacto dista `0.0157`.
+- Existe un intervalo cerrado que **siempre** contiene la solución de la
+  ecuación de Merton: `V ∈ [E, E + D·e^(−rT)]`. Es lo que permite usar bisección
+  como red de seguridad de Newton sin recalcular nada, porque no depende de la
+  volatilidad. El arranque **no puede ser** `V₀ = E + D` como suele escribirse:
+  con tasa positiva ese punto queda fuera de la cota superior.
+- La comprobación de orden «de coste constante» que se escribió primero en
+  `indices_ventana` era **inalcanzable**: `searchsorted` con `side='left'`
+  siempre sondea la posición anterior. Se sustituyó por la verificación del
+  tramo que de verdad se devuelve.
+- FRED **no hace falta volver a descargarlo**: `tasa.csv` cubre 1962-2026
+  completo. Los hechos de la SEC llegan hasta 2009. Solo los precios hay que
+  volver a pedirlos para extender el panel.
+
+#### Siguiente paso
+
+T017 a T029: el arreglo de la obsolescencia de la deuda y la extensión del panel
+un año hacia atrás, **en una rama nueva de la fase 1** y con su propio pull
+request, por tratarse de una fase ya cerrada.
+
+---
+
+### Estado al cerrar la fase 1
+
 **Fase 1 terminada: las 30 empresas descargadas, el panel construido y las 30
 aptas.**
 
