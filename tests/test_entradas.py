@@ -454,6 +454,47 @@ def test_rechaza_un_nivel_de_fuente_desconocido(
         validar_ratings(raro, universo)
 
 
+def test_rechaza_una_calificacion_en_la_escala_de_otra_agencia(
+    ratings: pd.DataFrame, universo: pd.DataFrame
+) -> None:
+    """**Error real cometido al generar la tabla.**
+
+    Moody's escribe `Baa2` donde S&P escribe `BBB`: son notaciones
+    incompatibles. Atribuir a S&P una calificacion de Moody's pasaba
+    inadvertido, porque el escalon numerico sale bien y el criterio de estres
+    tampoco se entera.
+    """
+    mal = ratings.copy()
+    mal.loc[mal.index[0], "agencia"] = "S&P"
+    mal.loc[mal.index[0], "calificacion"] = "Baa2"
+
+    with pytest.raises(ConfiguracionInvalida, match="escala de otra"):
+        validar_ratings(mal, universo)
+
+
+def test_rechaza_una_calificacion_de_sp_atribuida_a_moodys(
+    ratings: pd.DataFrame, universo: pd.DataFrame
+) -> None:
+    """Y al contrario: `BBB+` no es notacion de Moody's."""
+    mal = ratings.copy()
+    mal.loc[mal.index[0], "agencia"] = "Moody's"
+    mal.loc[mal.index[0], "calificacion"] = "BBB+"
+
+    with pytest.raises(ConfiguracionInvalida, match="escala de otra"):
+        validar_ratings(mal, universo)
+
+
+def test_rechaza_una_agencia_desconocida(
+    ratings: pd.DataFrame, universo: pd.DataFrame
+) -> None:
+    """Sin escala conocida no se puede comprobar la notacion."""
+    mal = ratings.copy()
+    mal.loc[mal.index[0], "agencia"] = "Una Agencia Cualquiera"
+
+    with pytest.raises(ConfiguracionInvalida, match="agencias desconocidas"):
+        validar_ratings(mal, universo)
+
+
 def test_rechaza_ratings_de_empresas_ajenas_al_universo(
     ratings: pd.DataFrame, universo: pd.DataFrame
 ) -> None:
