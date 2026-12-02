@@ -155,12 +155,33 @@ Ver D-14 en [research.md](research.md).
 `fase-2-modelo`, y se agrupan juntas porque tocan los mismos tres archivos y
 comparten una sola re-descarga.
 
-- [ ] T017 Escribir un script de apoyo en el scratchpad que enumere con
+- [X] T017 Escribir un script de apoyo en el scratchpad que enumere con
       `companyfacts` todas las etiquetas de deuda que **realmente** usan MDT y
-      DE, que hoy devuelven cero periodos en las siete etiquetas probadas. Sin
-      este inventario no se sabe qué añadir a `config.ETIQUETAS`
-- [ ] T018 Ampliar `config.ETIQUETAS` con las etiquetas que T017 encuentre para
-      MDT y DE, manteniendo el orden de prioridad por fiabilidad del concepto
+      DE. **Hecho el 2026-12-02**, con tres resultados:
+      (a) MDT publica `LongTermDebtAndCapitalLeaseObligations` en 23 periodos
+      con hueco máximo de 98 días, o sea densa, y el problema no era que
+      faltara la etiqueta;
+      (b) el «cero periodos» que MDT había dado antes era un **error del
+      script**, que usaba el CIK `0000064670` de Medtronic Inc., la entidad
+      estadounidense anterior a la redomiciliación de 2015, en lugar del
+      `0001613103` de Medtronic plc que el universo sí tiene bien. Los CIK se
+      leen ahora de `universo.csv` y no se escriben a mano;
+      (c) **DE no publica ninguna etiqueta densa de deuda a largo plazo**:
+      `LongTermDebtNoncurrent` se corta en 2022-05 y no hay sustituta. Ver la
+      decisión pendiente al final de esta fase
+- [X] T018 Corregir en `config.ETIQUETAS` la **semántica** de la cadena de
+      `deuda_largo`, que es un defecto distinto del de obsolescencia y se
+      descubrió al investigar MDT.
+      `LongTermDebtAndCapitalLeaseObligations` **ya es** la parte no corriente
+      —coincide exactamente con `...IncludingCurrentMaturities − ...Current` en
+      11 de 11 periodos de KO y 13 de 13 de LOW—, así que restarle la parte
+      corriente era **restar dos veces**. Afectaba a nueve empresas (MDT, DG,
+      HON, DOW, LOW, KHC, BAX, RCL, NCLH) y subestimaba su deuda a largo plazo
+      hasta un 11,5 %. En cambio `LongTermDebt` **sí** es el total y restarle la
+      parte corriente es correcto, verificado en 57 de 57 periodos de KO y 27 de
+      27 de WMT. Añadida además la variante
+      `...IncludingCurrentMaturities − ...Current` para las empresas que solo
+      publican esa
 - [ ] T019 Cambiar en `src/sec.py` la selección de cadena de **una cadena por
       empresa** a **respaldo por periodo**: para cada `end`, usar la primera
       cadena de la lista de prioridad que tenga un hecho para ese periodo.
@@ -182,7 +203,12 @@ comparten una sola re-descarga.
       hueco en medio **no** debe ganar frente a una densa; el respaldo por
       periodo elige correctamente cuando una empresa cambia de etiqueta a mitad
       del periodo (caso KO); y `antiguedad_maxima_deuda` detecta una serie
-      congelada que la cobertura antigua daba por completa
+      congelada que la cobertura antigua daba por completa.
+      **Añadir también una prueba de la semántica de T018**: las 284 pruebas
+      pasaban con el error de la doble resta, porque los fixtures comprueban que
+      la cadena devuelve datos pero no qué significan. La prueba debe fijar, con
+      cifras reales de KO en un fixture, que la deuda a largo plazo de un
+      periodo es la parte no corriente y no esa parte menos la corriente
 - [ ] T023 Añadir `VENTANA_INICIO_CALCULO = date(2020, 11, 1)` a `src/config.py`
       sin tocar `VENTANA_INICIO` ni `VENTANA_FIN`, que siguen definiendo la
       ventana del estudio (FR-025, D-12)
@@ -216,6 +242,27 @@ comparten una sola re-descarga.
 
 **Punto de control**: el panel ya es digno de confianza. Hasta aquí, cualquier
 número de la fase 2 sobre datos reales habría sido ficción.
+
+### Decisión pendiente del usuario: qué hacer con DE (Deere)
+
+T017 encontró que Deere **no publica ningún saldo consolidado de deuda a largo
+plazo** como hecho XBRL simple: `LongTermDebtNoncurrent` se corta en mayo de
+2022 y las únicas etiquetas densas que le quedan son `DebtCurrent` y
+`SecuredDebt`, que es deuda titulizada de su filial financiera.
+
+La causa es estructural y no técnica: Deere presenta su balance **separando
+Equipment Operations de Financial Services**, porque John Deere Capital
+Corporation es una financiera. Los totales consolidados van cualificados por
+dimensión y por eso no aparecen en `companyfacts`.
+
+Es **el mismo motivo por el que General Motors y Ford quedaron excluidas** del
+universo en la fase 1: su deuda es cartera de crédito de una filial financiera y
+el modelo estructural pierde sentido. Si ese criterio se aplicó a GM y Ford, la
+coherencia pide aplicarlo también a DE.
+
+Opciones: excluir DE y sustituirla por otra empresa de tramo A, o conservarla
+aceptando que su punto de default queda sin la deuda a largo plazo. No se decide
+sin el usuario, porque cambia la composición del universo.
 
 ---
 

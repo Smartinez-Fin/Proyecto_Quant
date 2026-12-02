@@ -142,14 +142,29 @@ ETIQUETAS: dict[str, tuple[tuple[Componente, ...], ...]] = {
             Componente("us-gaap", "CommercialPaper"),
         ),
     ),
+    # OJO con las restas. `LongTermDebt` es el total **incluida** la parte
+    # corriente, así que restársela es correcto y da la parte no corriente;
+    # verificado en 57 de 57 periodos de KO y 27 de 27 de WMT.
+    # `LongTermDebtAndCapitalLeaseObligations`, en cambio, **ya es** la parte no
+    # corriente: coincide exactamente con
+    # `...IncludingCurrentMaturities − ...Current` en 11 de 11 periodos de KO y
+    # 13 de 13 de LOW. Restarle la parte corriente era restar dos veces, y
+    # subestimaba la deuda a largo plazo de nueve empresas del universo —hasta
+    # un 11,5 % en KO—. Por eso ahora se usa sola.
     "deuda_largo": (
         (Componente("us-gaap", "LongTermDebtNoncurrent"),),
         (
             Componente("us-gaap", "LongTermDebt"),
             Componente("us-gaap", "LongTermDebtCurrent", signo=-1),
         ),
+        (Componente("us-gaap", "LongTermDebtAndCapitalLeaseObligations"),),
+        # Para las empresas que solo publican la variante con vencimientos
+        # corrientes incluidos, aquí la resta sí hace falta.
         (
-            Componente("us-gaap", "LongTermDebtAndCapitalLeaseObligations"),
+            Componente(
+                "us-gaap",
+                "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
+            ),
             Componente(
                 "us-gaap",
                 "LongTermDebtAndCapitalLeaseObligationsCurrent",
