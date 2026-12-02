@@ -12,6 +12,14 @@ from typing import Any, NamedTuple
 
 from src.errores import DatoNoDisponible
 
+#: Unidad que cada concepto exige. Determina qué unidad elegir cuando una
+#: respuesta trae varias, cosa normal en empresas con deuda en divisas.
+UNIDAD_ESPERADA = {
+    "deuda_corto": "USD",
+    "deuda_largo": "USD",
+    "acciones": "shares",
+}
+
 
 class Hecho(NamedTuple):
     """Un dato contable tal como lo publicó la SEC, sin transformar.
@@ -77,12 +85,24 @@ def hechos_desde_respuesta(respuesta: dict[str, Any], concepto: str) -> list[Hec
         raise DatoNoDisponible(
             f"la respuesta de {etiqueta!r} no trae unidades", **contexto
         )
+    # Varias unidades es normal y no un error: una empresa con deuda emitida
+    # en euros o dólares canadienses reporta la misma etiqueta en cada divisa.
+    # PepsiCo declara `LongTermDebtCurrent` en CAD, EUR y USD. Lo que sí sería
+    # un error de lectura es mezclarlas, así que se elige **la unidad que el
+    # concepto exige**: dólares para los importes de deuda y número de
+    # acciones para el conteo. Elegir siempre el dólar daría importes donde se
+    # espera un número de títulos.
     if len(unidades) > 1:
-        raise DatoNoDisponible(
-            f"la respuesta de {etiqueta!r} trae varias unidades "
-            f"({sorted(unidades)}); mezclarlas seria un error de lectura",
-            **contexto,
-        )
+        esperada = UNIDAD_ESPERADA.get(concepto)
+        if esperada in unidades:
+            unidades = {esperada: unidades[esperada]}
+        else:
+            raise DatoNoDisponible(
+                f"la respuesta de {etiqueta!r} trae varias unidades "
+                f"({sorted(unidades)}) y ninguna es {esperada!r}, que es la "
+                f"que exige el concepto {concepto!r}",
+                **contexto,
+            )
 
     hechos: list[Hecho] = []
     for lista in unidades.values():

@@ -80,7 +80,7 @@ de fuentes.
 
 **⚠️ CRÍTICO**: ninguna historia puede empezar hasta que esta fase esté completa.
 
-- [ ] T007 **[MANUAL]** Recopilar las calificaciones crediticias en
+- [x] T007 **[MANUAL]** Recopilar las calificaciones crediticias en
   `datos_entrada/ratings.csv`: calificación vigente de cada candidata más los
   cambios ocurridos en la ventana, con agencia, fecha, escalón normalizado,
   nivel de fuente, URL de la nota concreta y fecha de consulta. Orden de
@@ -89,7 +89,7 @@ de fuentes.
   `tipo = sin_cambios`. Campos restringidos: `data-model.md` →
   `Calificación crediticia.tipo`, `.fuente_nivel`, `.escalon`, `.fuente_url`,
   `.fecha_consulta`
-- [ ] T008 **[MANUAL]** Fijar el universo en `datos_entrada/universo.csv`
+- [x] T008 **[MANUAL]** Fijar el universo en `datos_entrada/universo.csv`
   aplicando la regla de FR-021 sobre la tabla del paso anterior: 22 empresas del
   grupo base con reparto exacto 3 / 5 / 8 / 4 / 2 entre `AA+`, `A`, `BBB`, `BB`
   y `B-`, más 8 del grupo de estrés con motivo escrito. Sin bancos ni
@@ -346,8 +346,28 @@ verificable, y cada evento de estrés tiene fecha y fuente.
 
 ## Fase 6: Cierre y validación transversal
 
-- [ ] T033 **[AUTOR]** Ejecutar la descarga completa de las 30 empresas y
-  comprobar que termina por debajo de los 60 minutos (SC-006)
+- [x] T033 **[AUTOR]** Ejecutar la descarga completa de las 30 empresas y
+  comprobar que termina por debajo de los 60 minutos (SC-006).
+  **Resultado: 4,4 minutos**, 37.590 filas de panel, **30 de 30 empresas
+  aptas** y cero violaciones del invariante del principio I.
+
+  Llegar ahí costó cuatro iteraciones (21 → 26 → 28 → 30 aptas), y las cuatro
+  corrigieron errores del código, no de los datos:
+  1. La cadena de etiquetas se había validado contra **una sola empresa**;
+     faltaba `LongTermDebtAndCapitalLeaseObligations`, que usan las que
+     presentan la deuda junto con los arrendamientos.
+  2. La cadena aceptaba **el primer candidato no vacío**: FedEx se quedaba con
+     dos hechos habiendo cuarenta y dos disponibles, y Ford con conteos de
+     acciones que terminan en 2011. Es el mismo error que D-12 describe para
+     la fuente de precios, cometido aquí dentro.
+  3. La métrica de selección necesitó tres intentos. Contar hechos premia a la
+     etiqueta más republicada, porque cada informe repite los comparativos.
+     Contar periodos distintos premia a la de cobertura reciente densa sobre
+     la que empieza antes. Solo **los días de ventana cubiertos, con límite de
+     antigüedad**, mide lo que de verdad importa.
+  4. El lector abortaba ante varias unidades, y PepsiCo declara su deuda en
+     **CAD, EUR y USD**. Ahora se elige la unidad que el concepto exige, que
+     no es siempre el dólar: para el conteo de acciones sería un error.
 - [ ] T034 **[AUTOR]** Validar la reproducibilidad: calcular la huella del
   panel, borrar `data/`, regenerar y comprobar que la huella coincide
   (quickstart escenario 5, SC-002)

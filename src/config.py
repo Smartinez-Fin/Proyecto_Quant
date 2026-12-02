@@ -75,8 +75,8 @@ TAMANO_GRUPO_ESTRES: int = 6
 REPARTO_GRUPO_BASE: dict[str, int] = {
     "AA+": 3,
     "A": 7,
-    "BBB": 10,
-    "BB": 3,
+    "BBB": 11,
+    "BB": 2,
     "B-": 1,
 }
 
@@ -116,10 +116,27 @@ class Componente(NamedTuple):
 #: Un 404 en una etiqueta no es un fallo: significa que la empresa no la
 #: reporta, y se pasa al candidato siguiente. Verificado en D-02: NVIDIA
 #: devuelve 404 en `ShortTermBorrowings`.
+#: La cadena se amplió tras ejecutar la descarga sobre las 30 empresas: nueve
+#: fallaron porque solo se había validado contra una. El patrón dominante es
+#: `LongTermDebtAndCapitalLeaseObligations`, que usan las empresas que
+#: presentan la deuda junto con los arrendamientos financieros.
 ETIQUETAS: dict[str, tuple[tuple[Componente, ...], ...]] = {
     "deuda_corto": (
         (Componente("us-gaap", "DebtCurrent"),),
         (Componente("us-gaap", "LongTermDebtCurrent"),),
+        # Deuda con arrendamientos: la parte corriente, más los préstamos de
+        # corto plazo cuando la empresa los declara por separado.
+        (
+            Componente("us-gaap", "LongTermDebtAndCapitalLeaseObligationsCurrent"),
+            Componente("us-gaap", "ShortTermBorrowings"),
+        ),
+        (
+            Componente("us-gaap", "LongTermDebtAndCapitalLeaseObligationsCurrent"),
+            Componente("us-gaap", "ShortTermBankLoansAndNotesPayable"),
+        ),
+        (Componente("us-gaap", "LongTermDebtAndCapitalLeaseObligationsCurrent"),),
+        # Último recurso: deja fuera los vencimientos corrientes de la deuda
+        # de largo plazo, así que subestima el punto de default.
         (
             Componente("us-gaap", "ShortTermBorrowings"),
             Componente("us-gaap", "CommercialPaper"),
@@ -131,10 +148,24 @@ ETIQUETAS: dict[str, tuple[tuple[Componente, ...], ...]] = {
             Componente("us-gaap", "LongTermDebt"),
             Componente("us-gaap", "LongTermDebtCurrent", signo=-1),
         ),
+        (
+            Componente("us-gaap", "LongTermDebtAndCapitalLeaseObligations"),
+            Componente(
+                "us-gaap",
+                "LongTermDebtAndCapitalLeaseObligationsCurrent",
+                signo=-1,
+            ),
+        ),
     ),
     "acciones": (
         (Componente("dei", "EntityCommonStockSharesOutstanding"),),
         (Componente("us-gaap", "CommonStockSharesOutstanding"),),
+        # Aproximación de último recurso: es el promedio ponderado del
+        # periodo, no un conteo puntual. Para el patrimonio introduce un error
+        # pequeño, porque el número de acciones se mueve despacio dentro de un
+        # trimestre, pero **no es el mismo dato** y conviene saberlo. Lo usa
+        # al menos una empresa del universo que no publica el conteo puntual.
+        (Componente("us-gaap", "WeightedAverageNumberOfSharesOutstandingBasic"),),
     ),
 }
 

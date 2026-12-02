@@ -23,7 +23,7 @@ Archivo versionado: `datos_entrada/universo.csv`
 **Reglas de validación**
 
 - 30 filas exactas, `ticker` único (FR-021).
-- 24 filas con `grupo = base`, repartidas 3 / 7 / 10 / 3 / 1 entre `AA+`, `A`,
+- 24 filas con `grupo = base`, repartidas 3 / 7 / 11 / 2 / 1 entre `AA+`, `A`,
   `BBB`, `BB` y `B-` (FR-021).
 - 6 filas con `grupo = estres`, todas con `motivo` no vacío (FR-021).
 - El nombre de cada empresa DEBE coincidir con el registrado ante el regulador

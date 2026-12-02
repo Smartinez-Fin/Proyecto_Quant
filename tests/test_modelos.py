@@ -95,8 +95,12 @@ def test_rechaza_un_hecho_sin_valor() -> None:
         hechos_desde_respuesta(respuesta, "deuda_corto")
 
 
-def test_rechaza_varias_unidades_en_la_misma_respuesta() -> None:
-    """Mezclar USD con numero de acciones seria un error de lectura grave."""
+def test_elige_la_unidad_que_el_concepto_exige() -> None:
+    """Con varias unidades se toma la del concepto, no una fija.
+
+    Elegir siempre el dolar daria importes donde el concepto de acciones
+    espera un numero de titulos.
+    """
     respuesta = {
         "cik": 1045810,
         "taxonomy": "us-gaap",
@@ -107,7 +111,48 @@ def test_rechaza_varias_unidades_en_la_misma_respuesta() -> None:
         },
     }
 
-    with pytest.raises(DatoNoDisponible, match="varias unidades"):
+    assert hechos_desde_respuesta(respuesta, "deuda_corto")[0].valor == 1.0
+    assert hechos_desde_respuesta(respuesta, "acciones")[0].valor == 2.0
+
+
+def test_varias_divisas_no_son_un_error() -> None:
+    """**El caso real de PepsiCo.**
+
+    Declara `LongTermDebtCurrent` en CAD, EUR y USD, porque emitio deuda en
+    esas monedas. Abortar ante varias unidades dejaba a la empresa entera sin
+    dato de deuda, y una empresa con deuda en divisas es lo normal, no una
+    anomalia.
+    """
+    respuesta = {
+        "cik": 77476,
+        "taxonomy": "us-gaap",
+        "tag": "LongTermDebtCurrent",
+        "units": {
+            "CAD": [{"end": "2024-01-28", "filed": "2024-02-21", "val": 500}],
+            "EUR": [{"end": "2024-01-28", "filed": "2024-02-21", "val": 300}],
+            "USD": [{"end": "2024-01-28", "filed": "2024-02-21", "val": 4000}],
+        },
+    }
+
+    hechos = hechos_desde_respuesta(respuesta, "deuda_corto")
+
+    assert len(hechos) == 1
+    assert hechos[0].valor == 4000.0, "debe quedarse con los dolares"
+
+
+def test_rechaza_una_respuesta_sin_la_unidad_del_concepto() -> None:
+    """Si no hay dolares entre varias divisas, no se adivina."""
+    respuesta = {
+        "cik": 77476,
+        "taxonomy": "us-gaap",
+        "tag": "LongTermDebtCurrent",
+        "units": {
+            "CAD": [{"end": "2024-01-28", "filed": "2024-02-21", "val": 500}],
+            "EUR": [{"end": "2024-01-28", "filed": "2024-02-21", "val": 300}],
+        },
+    }
+
+    with pytest.raises(DatoNoDisponible, match="ninguna es 'USD'"):
         hechos_desde_respuesta(respuesta, "deuda_corto")
 
 
