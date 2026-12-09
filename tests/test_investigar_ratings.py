@@ -6,9 +6,17 @@ menciones. La localizacion del informe toca la red y va marcada `red`.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
-from src.investigar_ratings import extraer_menciones, limpiar_html
+from src.errores import DatoNoDisponible
+from src.investigar_ratings import (
+    extraer_menciones,
+    limpiar_html,
+    ultimo_informe,
+)
+from src.sec import crear_cliente
 
 
 # ---------------------------------------------------------------------------
@@ -141,6 +149,182 @@ def test_un_texto_sin_calificaciones_no_devuelve_nada() -> None:
     texto = "Revenue increased 12% driven by higher unit volumes."
 
     assert extraer_menciones(texto) == []
+
+
+# ---------------------------------------------------------------------------
+# Paginacion del historial de presentaciones
+# ---------------------------------------------------------------------------
+
+
+def presentaciones(
+    formas: list[str], fechas: list[str], paginas: list[dict] | None = None
+) -> dict:
+    """Respuesta de `submissions` con la forma real de la API."""
+    return {
+        "cik": 1045810,
+        "name": "PRUEBA",
+        "filings": {
+            "recent": _bloque(formas, fechas),
+            "files": paginas or [],
+        },
+    }
+
+
+def _bloque(formas: list[str], fechas: list[str]) -> dict:
+    """Arrays paralelos, como los devuelve la SEC."""
+    return {
+        "form": formas,
+        "filingDate": fechas,
+        "accessionNumber": [f"0000000000-00-{i:06d}" for i in range(len(formas))],
+        "primaryDocument": [f"doc-{i}.htm" for i in range(len(formas))],
+    }
+
+
+def cliente_falso(respuestas: dict[str, bytes], registro: list[str]):
+    """Cliente de la SEC con transporte falso, sin tocar la red."""
+
+    def descargar(url: str, user_agent: str) -> tuple[int, bytes]:
+        registro.append(url)
+        for fragmento, cuerpo in respuestas.items():
+            if fragmento in url:
+                return 200, cuerpo
+        return 404, b""
+
+    return crear_cliente(
+        "Pruebas pruebas@ejemplo.com",
+        descargar=descargar,
+        esperar=lambda _: None,
+    )
+
+
+def test_el_ultimo_informe_no_pide_paginas_antiguas() -> None:
+    """La ruta normal cuesta UNA peticion, como antes de la paginacion.
+
+    Importa porque `investigar` recorre treinta empresas: pedir las paginas
+    antiguas de todas multiplicaria las peticiones a la SEC sin necesidad.
+    """
+    principal = presentaciones(
+        ["10-K", "10-Q"],
+        ["2026-02-26", "2025-11-01"],
+        paginas=[
+            {"name": "CIK0001045810-submissions-001.json",
+             "filingFrom": "2010-01-01", "filingTo": "2019-12-31"},
+        ],
+    )
+    registro: list[str] = []
+    cliente = cliente_falso(
+        {"CIK0001045810.json": json.dumps(principal).encode()}, registro
+    )
+
+    formulario, fecha, url = ultimo_informe(cliente, "0001045810")
+
+    assert (formulario, fecha) == ("10-K", "2026-02-26")
+    assert len(registro) == 1, "no debe pedirse ninguna pagina antigua"
+
+
+def test_encuentra_un_informe_que_solo_esta_en_una_pagina_antigua() -> None:
+    """**El defecto que dejo nueve filas de ratings.csv mal citadas.**
+
+    El 10-K vigente al inicio de la ventana es de 2021 y no esta en el bloque
+    reciente, asi que pedirlo fallaba con DatoNoDisponible y las filas de
+    calificacion acabaron citando el informe mas reciente, que no contiene la
+    calificacion que afirman.
+    """
+    principal = presentaciones(
+        ["10-K"],
+        ["2026-02-26"],
+        paginas=[
+            {"name": "CIK0001045810-submissions-001.json",
+             "filingFrom": "2019-01-01", "filingTo": "2023-12-31"},
+        ],
+    )
+    antigua = _bloque(["10-Q", "10-K", "10-K"],
+                      ["2021-05-01", "2021-02-25", "2020-02-27"])
+    registro: list[str] = []
+    cliente = cliente_falso(
+        {
+            "CIK0001045810.json": json.dumps(principal).encode(),
+            "submissions-001.json": json.dumps(antigua).encode(),
+        },
+        registro,
+    )
+
+    formulario, fecha, url = ultimo_informe(
+        cliente, "0001045810", antes_de="2021-11-25"
+    )
+
+    assert (formulario, fecha) == ("10-K", "2021-02-25")
+    assert "doc-1.htm" in url
+    assert len(registro) == 2, "se pide la principal y una pagina antigua"
+
+
+def test_salta_las_paginas_que_no_pueden_contener_lo_buscado() -> None:
+    """Una pagina que empieza despues de la fecha limite no se pide."""
+    principal = presentaciones(
+        ["10-K"],
+        ["2026-02-26"],
+        paginas=[
+            {"name": "pagina-nueva.json",
+             "filingFrom": "2024-01-01", "filingTo": "2025-12-31"},
+            {"name": "pagina-vieja.json",
+             "filingFrom": "2015-01-01", "filingTo": "2023-12-31"},
+        ],
+    )
+    vieja = _bloque(["10-K"], ["2021-02-25"])
+    registro: list[str] = []
+    cliente = cliente_falso(
+        {
+            "CIK0001045810.json": json.dumps(principal).encode(),
+            "pagina-vieja.json": json.dumps(vieja).encode(),
+        },
+        registro,
+    )
+
+    _, fecha, _ = ultimo_informe(cliente, "0001045810", antes_de="2021-11-25")
+
+    assert fecha == "2021-02-25"
+    assert not any("pagina-nueva" in u for u in registro), (
+        "la pagina que empieza en 2024 no puede tener nada anterior a 2021"
+    )
+
+
+def test_una_pagina_que_falla_no_aborta_la_busqueda() -> None:
+    """Si una pagina no responde, se sigue con las demas."""
+    principal = presentaciones(
+        ["10-K"],
+        ["2026-02-26"],
+        paginas=[
+            {"name": "pagina-caida.json",
+             "filingFrom": "2019-01-01", "filingTo": "2023-12-31"},
+            {"name": "pagina-buena.json",
+             "filingFrom": "2010-01-01", "filingTo": "2018-12-31"},
+        ],
+    )
+    buena = _bloque(["10-K"], ["2018-02-20"])
+    registro: list[str] = []
+    cliente = cliente_falso(
+        {
+            "CIK0001045810.json": json.dumps(principal).encode(),
+            "pagina-buena.json": json.dumps(buena).encode(),
+        },
+        registro,
+    )
+
+    _, fecha, _ = ultimo_informe(cliente, "0001045810", antes_de="2021-11-25")
+
+    assert fecha == "2018-02-20"
+
+
+def test_si_no_hay_informe_en_ninguna_pagina_se_dice() -> None:
+    """FR-011: la ausencia se propaga, no se devuelve algo parecido."""
+    principal = presentaciones(["10-K"], ["2026-02-26"], paginas=[])
+    registro: list[str] = []
+    cliente = cliente_falso(
+        {"CIK0001045810.json": json.dumps(principal).encode()}, registro
+    )
+
+    with pytest.raises(DatoNoDisponible, match="anterior a 2021-11-25"):
+        ultimo_informe(cliente, "0001045810", antes_de="2021-11-25")
 
 
 # ---------------------------------------------------------------------------
