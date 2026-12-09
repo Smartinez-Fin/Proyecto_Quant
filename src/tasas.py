@@ -145,7 +145,10 @@ def descargar_tasa_libre_riesgo(
     # La ventana se resuelve aqui y no en el valor por defecto de la firma:
     # los valores por defecto se evalúan al importar el modulo, asi que
     # congelarian la configuracion y no habria forma de ajustarla.
-    inicio = inicio or config.VENTANA_INICIO
+    # Desde el inicio de CÁLCULO, por el mismo motivo que los precios: la
+    # iteración de la fase 2 necesita la tasa en cada día de su ventana de
+    # estimación, también en los del calentamiento (FR-025).
+    inicio = inicio or config.VENTANA_INICIO_CALCULO
     fin = fin or config.VENTANA_FIN
 
     transporte = descargar or descargador_requests

@@ -35,12 +35,19 @@ def rutas(tmp_path, monkeypatch):
     (2024-05-20 a 2024-06-27). Con la ventana de cinco anios, la comprobacion
     de verosimilitud de `precios.py` abortaria con razon: 27 dias de 1.304 es
     un 2 %, que efectivamente parece un fallo de la fuente.
+
+    El inicio de CALCULO se iguala al del estudio por el mismo motivo: los
+    fixtures cubren exactamente los 27 dias del estudio y no hay sitio para el
+    anio de calentamiento, que con la configuracion real empieza en 2020-11.
+    La extension se prueba donde se pueden construir los datos a medida, en
+    `test_panel.py` y `test_cobertura.py`.
     """
     monkeypatch.setattr(config, "RUTA_DATOS", tmp_path / "data")
     monkeypatch.setattr(config, "RUTA_CRUDO", tmp_path / "data" / "crudo")
     monkeypatch.setattr(config, "RUTA_PROCESADO", tmp_path / "data" / "procesado")
     monkeypatch.setattr(config, "VENTANA_INICIO", date(2024, 5, 20))
     monkeypatch.setattr(config, "VENTANA_FIN", date(2024, 6, 27))
+    monkeypatch.setattr(config, "VENTANA_INICIO_CALCULO", date(2024, 5, 20))
     return tmp_path
 
 

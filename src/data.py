@@ -187,8 +187,13 @@ def escribir_manifiesto(
     ruta = config.RUTA_DATOS / "manifiesto.json"
     ruta.parent.mkdir(parents=True, exist_ok=True)
     contenido = {
+        # Las dos fechas: el estudio es lo que se publica y el cálculo es lo
+        # que se descarga. Sin registrar la segunda no se podría saber si un
+        # panel en disco trae el calentamiento que la fase 2 necesita.
         "ventana_inicio": config.VENTANA_INICIO.isoformat(),
         "ventana_fin": config.VENTANA_FIN.isoformat(),
+        "ventana_inicio_calculo": config.VENTANA_INICIO_CALCULO.isoformat(),
+        "antiguedad_maxima_deuda": config.ANTIGUEDAD_MAXIMA_DEUDA,
         "fecha_ejecucion": datetime.now().isoformat(timespec="seconds"),
         "versiones": {
             "python": sys.version.split()[0],

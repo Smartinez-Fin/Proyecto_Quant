@@ -12,7 +12,9 @@ cada día de cotización reúne:
 
 El índice de fechas sale de la **serie de precios**, no de un calendario: así
 los festivos de bolsa quedan excluidos sin mantener una lista de festivos, que
-es justo lo que dice el supuesto de "días hábiles" de la especificación.
+es justo lo que dice el supuesto de "días hábiles" de la especificación. Y como
+los precios se descargan desde `VENTANA_INICIO_CALCULO`, el panel abarca un año
+más que el estudio; la columna `en_ventana_estudio` separa las dos cosas.
 
 Las columnas `filed_deuda`, `end_deuda`, `filed_acciones` y `factor_split` se
 conservan a propósito: convierten el cumplimiento del principio I y del ajuste
@@ -54,6 +56,7 @@ COLUMNAS_PANEL = (
     "end_deuda",
     "filed_acciones",
     "factor_split",
+    "en_ventana_estudio",
 )
 
 #: Conceptos contables que el panel necesita de cada empresa.
@@ -214,6 +217,12 @@ def construir_panel(
         bloque["end_deuda"] = bloque["end_corto"].where(
             bloque["end_corto"] <= bloque["end_largo"], bloque["end_largo"]
         )
+
+        # El panel abarca más que el estudio: el año previo es calentamiento de
+        # la ventana de volatilidad de la fase 2 (FR-025). Esta columna separa
+        # las dos cosas, de modo que la cobertura siga midiéndose sobre el
+        # estudio y la fase 2 sepa qué días debe publicar.
+        bloque["en_ventana_estudio"] = bloque["fecha"] >= config.VENTANA_INICIO
 
         bloque["E"] = bloque["cierre"] * bloque["acciones_ajustadas"]
         bloque["D"] = (

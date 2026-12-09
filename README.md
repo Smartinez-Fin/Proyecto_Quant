@@ -429,12 +429,54 @@ cualquier texto inglés como artículo. Las dos filas afectadas —la `A` de S&P
 Pfizer y la de Stanley Black & Decker— se verificaron leyendo el documento, y su
 texto citado queda en la prueba para que nadie repita la lectura.
 
+#### El panel extendido y corregido
+
+| | |
+|---|---|
+| Panel | **45.660 filas**: 37.590 del estudio y 8.070 de calentamiento |
+| Rango | 2020-11-02 → 2026-11-23 |
+| Filas del estudio | **37.590, idénticas a la fase 1 cerrada** |
+| Empresas aptas | **28 de 30** |
+| Duración | 4,8 minutos |
+| Tests | **314**, más 5 marcados `red` |
+
+El efecto del arreglo, en antigüedad máxima de la deuda vigente: FedEx de
+**5.983 a 241 días**, Estée Lauder de 5.350 a 419, Medtronic de 2.124 a 145,
+Chevron de 1.788 a 419, Coca-Cola de 969 a 146. Y el apalancamiento de FedEx
+pasa de **0,0192 a 0,1691**, un factor de nueve. Todos los apalancamientos
+subieron, lo que es coherente con que los dos defectos —la congelación y la
+doble resta— subestimaban la deuda.
+
+**Dos defectos propios aparecieron al ejecutar, y los dos los cazó el código.**
+El primero: el relleno por periodo se estaba aplicando también a las acciones,
+mezclando el conteo puntual de la portada con el promedio del periodo y
+produciendo saltos del patrimonio de hasta el 8,9 % en Intel. El segundo: el
+candidato `LongTermDebt − LongTermDebtNoncurrent`, que resuelve a Bath & Body
+Works, da **deuda negativa en McDonald's**, porque etiqueta `LongTermDebt` con
+otro alcance; la guardia del principio I abortó la ejecución antes de escribir
+nada. El arreglo no fue tocar el dato: un candidato derivado cuya identidad
+contable no se cumple **se descarta**.
+
+#### La obsolescencia se mide por días, no por su máximo
+
+La regla inicial descartaba una empresa si su deuda llegaba a superar los 430
+días de antigüedad **en cualquier momento**. Es una medida de peor caso y
+trataba igual casos muy distintos: descartaba a Bath & Body Works por **5 días
+de 1.253** mientras McDonald's y Dollar General, con 242 y 171 días afectados,
+salían igual de descartadas.
+
+Ahora decide el **recuento de días**, con el mismo umbral del 95 % que ya rige
+la cobertura: un día cuya deuda está congelada es, a efectos prácticos, un día
+sin dato utilizable. Quedan fuera McDonald's (19,3 % de sus días) y Dollar
+General (13,6 %), con un motivo proporcionado, y la obsolescencia puntual se
+declara en lugar de descartar.
+
 #### Siguiente paso
 
-T022 (la prueba de semántica con cifras de KO) y T023 a T029 (la extensión del
-panel un año hacia atrás y la re-ejecución de la descarga), **en la rama
-`arreglo-vigencia-deuda`** y con su propio pull request, por tratarse de una
-fase ya cerrada.
+Cerrar la rama `arreglo-vigencia-deuda` con su pull request, y volver a la fase
+2 por `src/merton.py`, que ya tiene toda su matemática construida y validada.
+Queda pendiente decidir si McDonald's y Dollar General se sustituyen o se
+aceptan con su limitación declarada.
 
 ---
 

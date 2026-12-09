@@ -61,6 +61,60 @@ def dias(n: int, desde: str = "2024-01-02") -> list[date]:
 # ---------------------------------------------------------------------------
 
 
+def test_el_calentamiento_no_cambia_la_cobertura_medida() -> None:
+    """**Invariante de regresion de la extension (FR-025).**
+
+    Anadir un anio de calentamiento al panel no debe mover ni un decimal del
+    informe de cobertura. Si lo moviera, el umbral del 95 % dejaria de
+    significar lo que dice: con cinco anios de estudio y uno de calentamiento,
+    toda empresa saldria al 83 % y las treinta serian no aptas.
+    """
+    del_estudio = dias(20, desde="2024-06-03")
+    previos = dias(15, desde="2024-05-01")
+
+    sin_extender = panel_de("AAA", del_estudio)
+    sin_extender["en_ventana_estudio"] = True
+
+    extendido = pd.concat(
+        [panel_de("AAA", previos), panel_de("AAA", del_estudio)],
+        ignore_index=True,
+    )
+    extendido["en_ventana_estudio"] = [False] * len(previos) + [True] * len(
+        del_estudio
+    )
+
+    antes = calcular_cobertura(sin_extender, UNIVERSO, SIN_HECHOS).iloc[0]
+    despues = calcular_cobertura(extendido, UNIVERSO, SIN_HECHOS).iloc[0]
+
+    assert despues["dias_cubiertos"] == antes["dias_cubiertos"] == 20
+    assert despues["dias_habiles"] == antes["dias_habiles"] == 20
+    assert despues["pct_cobertura"] == antes["pct_cobertura"] == 1.0
+    assert despues["primer_dia"] == antes["primer_dia"] == min(del_estudio)
+    assert despues["apta"] == antes["apta"]
+
+
+def test_los_dias_de_mercado_se_recortan_al_estudio(monkeypatch) -> None:
+    """El calendario llega de la tabla de precios, que trae el calentamiento.
+
+    Sin recortarlo, el denominador incluiria los dias previos y la cobertura
+    saldria por debajo del umbral aunque no falte ni un dia del estudio.
+    """
+    del_estudio = dias(20, desde="2024-06-03")
+    previos = dias(15, desde="2024-05-01")
+    monkeypatch.setattr(config, "VENTANA_INICIO", min(del_estudio))
+
+    panel = panel_de("AAA", del_estudio)
+    panel["en_ventana_estudio"] = True
+
+    fila = calcular_cobertura(
+        panel, UNIVERSO, SIN_HECHOS, dias_mercado=previos + del_estudio
+    ).iloc[0]
+
+    assert fila["dias_habiles"] == 20, "los 15 dias previos no cuentan"
+    assert fila["pct_cobertura"] == 1.0
+    assert fila["apta"]
+
+
 def test_una_deuda_congelada_hace_no_apta_a_la_empresa() -> None:
     """**El caso de FedEx y Estee Lauder.**
 
@@ -77,8 +131,45 @@ def test_una_deuda_congelada_hace_no_apta_a_la_empresa() -> None:
     assert fila["pct_cobertura"] == 1.0, "la cobertura por dias sigue siendo total"
     assert not fila["apta"], "y aun asi no puede ser apta"
     assert fila["antiguedad_maxima_deuda"] > 5000
+    assert fila["dias_deuda_obsoleta"] == 20, "los 20 dias estan congelados"
+    assert fila["pct_deuda_obsoleta"] == 1.0
     assert "congelado" in fila["motivo_no_apta"]
     assert fila["fecha_peor_antiguedad"] == max(fechas)
+
+
+def test_un_tropiezo_puntual_de_antiguedad_se_tolera() -> None:
+    """**El caso de Bath & Body Works: 5 dias obsoletos de 1.253.**
+
+    La regla anterior usaba el maximo, que es una medida de peor caso, y la
+    descartaba igual que a McDonald's con 242 dias obsoletos. Contar los dias
+    distingue un tropiezo de una serie que no sirve, y reutiliza el umbral de
+    cobertura que ya existe en lugar de inventar una politica nueva.
+    """
+    fechas = dias(100)
+    # Cinco dias apoyados en un cierre antiquisimo, el resto fresquisimos.
+    ends = [date(2010, 1, 1)] * 5 + list(fechas[5:])
+    panel = panel_de("AAA", fechas, end_deuda=ends)
+
+    fila = calcular_cobertura(panel, UNIVERSO, SIN_HECHOS).iloc[0]
+
+    assert fila["dias_deuda_obsoleta"] == 5
+    assert fila["pct_deuda_obsoleta"] == 0.05
+    assert fila["antiguedad_maxima_deuda"] > 5000, "el maximo sigue siendo enorme"
+    assert fila["apta"], "y aun asi es apta: el 5 % entra en la tolerancia"
+
+
+def test_una_obsolescencia_extendida_no_se_tolera() -> None:
+    """Pasar del 5 % de dias congelados si descarta a la empresa."""
+    fechas = dias(100)
+    ends = [date(2010, 1, 1)] * 20 + list(fechas[20:])
+    panel = panel_de("AAA", fechas, end_deuda=ends)
+
+    fila = calcular_cobertura(panel, UNIVERSO, SIN_HECHOS).iloc[0]
+
+    assert fila["dias_deuda_obsoleta"] == 20
+    assert fila["pct_deuda_obsoleta"] == 0.20
+    assert not fila["apta"]
+    assert "20 de 100 dias" in fila["motivo_no_apta"]
 
 
 def test_una_deuda_fresca_no_estorba() -> None:
@@ -114,8 +205,8 @@ def test_el_resumen_nombra_las_series_rancias() -> None:
 
     texto = resumen(calcular_cobertura(panel, UNIVERSO, SIN_HECHOS))
 
-    assert "Antiguedad maxima de la deuda vigente" in texto
-    assert "POR ENCIMA DEL LIMITE" in texto
+    assert "Antiguedad de la deuda vigente" in texto
+    assert "20 dia(s) por encima del limite" in texto
     assert "AAA" in texto
 
 
