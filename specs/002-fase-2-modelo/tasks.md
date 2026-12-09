@@ -277,8 +277,37 @@ comparten una sola re-descarga.
          escribir nada. Corregido con `config.CONCEPTOS_NO_NEGATIVOS`: un
          candidato derivado cuya identidad no se cumple **se descarta**, porque
          el problema es el candidato y no el dato.
-- [ ] T028b Decidir qué hacer con las tres empresas que siguen por encima del
-      umbral. Medido por componente sobre la ventana del estudio:
+- [X] T028b **Resuelto: opción C.** La obsolescencia se declara por día en
+      lugar de descartar empresas, y la regla de aptitud pasa del **máximo** al
+      **recuento de días**.
+
+      El máximo era una medida de peor caso y trataba igual casos muy distintos:
+      descartaba a BBWI por **5 días de 1.253** mientras MCD y DG, con 242 y
+      171 días obsoletos, salían igual de descartadas. Contando los días, y
+      reutilizando el umbral de cobertura del 95 % que ya existe en lugar de
+      inventar una política nueva:
+
+      | | días obsoletos | % | veredicto |
+      |---|---|---|---|
+      | MCD | 242 | 19,3 % | no apta |
+      | DG | 171 | 13,6 % | no apta |
+      | **BBWI** | **5** | **0,4 %** | **apta** |
+      | Las otras 27 | 0 | 0 % | aptas |
+
+      `cobertura.py` gana las columnas `dias_deuda_obsoleta` y
+      `pct_deuda_obsoleta`; `antiguedad_maxima_deuda` se conserva como
+      información y deja de decidir. **28 de 30 aptas.**
+
+      MCD y DG siguen fuera, y con un motivo proporcionado: casi una quinta
+      parte de sus días descansa en una deuda de más de 430 días. Eso no es un
+      artefacto del umbral y ningún aviso lo arregla; queda para decidir aparte
+      si se sustituyen o se aceptan con su limitación declarada.
+- [ ] T028c Implementar la otra mitad de la opción C en la fase 2 (FR-028): la
+      serie diaria lleva la antigüedad de la deuda de cada día y el diagnóstico
+      cuenta los días por encima del umbral. El panel ya trae `end_deuda`, así
+      que no hace falta nada más de la fase 1
+- [ ] T028z *(histórico)* Datos que motivaron la decisión de T028b, medidos por
+      componente sobre la ventana del estudio:
 
       | | corto | largo | peso del corto en `D` |
       |---|---|---|---|

@@ -292,6 +292,18 @@ deriva estimada las separa.
   volatilidad estimada durante los 252 días siguientes mezcla dos empresas. No es
   un caso que se pueda corregir con datos; DEBE quedar declarado para que el
   analista no lea como deterioro crediticio lo que es un cambio de perímetro.
+- **FR-028**: Cada fila de la serie diaria DEBE llevar la **antigüedad del
+  cierre contable del que sale su deuda**, y el diagnóstico por empresa DEBE
+  contar cuántos de sus días superan el umbral admisible. Un día cuya deuda
+  procede de un balance de hace dos años produce una distancia al default que
+  parece tan válida como cualquier otra, y no lo es.
+
+  No se descarta ese día ni esa empresa: **se declara**, igual que las
+  reorganizaciones societarias de FR-026. El motivo es que la obsolescencia es
+  una propiedad **del día** y no de la empresa: en el universo hay una empresa
+  con 5 días afectados de 1.253 y otras dos con 242 y 171, y tratarlas igual
+  sería tan erróneo como no decir nada. Quien lea la serie DEBE poder localizar
+  los tramos afectados sin recalcular nada.
 - **FR-027**: Las reorganizaciones societarias DEBEN recogerse en un archivo de
   entrada manual versionado, con su fuente pública citada y su fecha de consulta,
   con el mismo tratamiento que las calificaciones crediticias de la fase 1. Un
