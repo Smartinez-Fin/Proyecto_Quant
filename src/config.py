@@ -218,7 +218,18 @@ URL_CONCEPTO_SEC: str = (
 
 #: Historial de presentaciones de una empresa. Lo usa el extractor de
 #: calificaciones para localizar su último informe anual.
+#:
+#: **Solo trae las presentaciones recientes**, del orden del último millar de
+#: documentos. Las anteriores viven en archivos paginados que esta misma
+#: respuesta lista en `filings.files`, y hay que pedirlos aparte con
+#: `URL_PAGINA_PRESENTACIONES_SEC`. Pasarlo por alto hacía imposible localizar
+#: el informe anual vigente al inicio de la ventana del estudio.
 URL_PRESENTACIONES_SEC: str = "https://data.sec.gov/submissions/CIK{cik}.json"
+
+#: Página antigua del historial de presentaciones. El nombre del archivo sale
+#: de `filings.files[].name` de la respuesta principal, y su contenido trae los
+#: mismos arrays pero en la raíz, no bajo `filings.recent`.
+URL_PAGINA_PRESENTACIONES_SEC: str = "https://data.sec.gov/submissions/{archivo}"
 
 #: Plantilla del documento principal de una presentación en el archivo de
 #: EDGAR. El CIK va **sin** ceros a la izquierda y el número de expediente

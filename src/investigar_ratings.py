@@ -34,7 +34,7 @@ import json
 import os
 import re
 import sys
-from typing import NamedTuple
+from typing import Iterator, NamedTuple
 
 from src import config
 from src.errores import DatoNoDisponible, ErrorDeDatos
@@ -199,31 +199,76 @@ def ultimo_informe(
         )
 
     datos = json.loads(cuerpo)
-    recientes = datos.get("filings", {}).get("recent", {})
-    formas = recientes.get("form", [])
-    fechas = recientes.get("filingDate", [])
-    expedientes = recientes.get("accessionNumber", [])
-    documentos = recientes.get("primaryDocument", [])
 
-    for i, forma in enumerate(formas):
-        if forma not in formularios:
-            continue
-        if antes_de and fechas[i] >= antes_de:
-            continue
-        # El CIK va sin ceros a la izquierda y el expediente sin guiones, al
-        # contrario que en el resto de las rutas de la SEC.
-        url = config.URL_DOCUMENTO_EDGAR.format(
-            cik=str(int(cik)),
-            expediente=expedientes[i].replace("-", ""),
-            documento=documentos[i],
-        )
-        return forma, fechas[i], url
+    for bloque in _bloques_de_presentaciones(cliente, datos, antes_de):
+        formas = bloque.get("form") or []
+        fechas = bloque.get("filingDate") or []
+        expedientes = bloque.get("accessionNumber") or []
+        documentos = bloque.get("primaryDocument") or []
+
+        for i, forma in enumerate(formas):
+            if forma not in formularios:
+                continue
+            if antes_de and fechas[i] >= antes_de:
+                continue
+            # El CIK va sin ceros a la izquierda y el expediente sin guiones, al
+            # contrario que en el resto de las rutas de la SEC.
+            url = config.URL_DOCUMENTO_EDGAR.format(
+                cik=str(int(cik)),
+                expediente=expedientes[i].replace("-", ""),
+                documento=documentos[i],
+            )
+            return forma, fechas[i], url
 
     limite = f" anterior a {antes_de}" if antes_de else ""
     raise DatoNoDisponible(
         f"no hay ninguna presentacion de tipo {formularios}{limite}",
         empresa=cik,
     )
+
+
+def _bloques_de_presentaciones(
+    cliente: ClienteSEC,
+    datos: dict,
+    antes_de: str | None,
+) -> Iterator[dict]:
+    """Bloques de presentaciones, del más reciente al más antiguo.
+
+    La API de la SEC parte el historial: `filings.recent` trae el último millar
+    de documentos y el resto queda en archivos paginados que la propia respuesta
+    lista en `filings.files`. Leer solo el bloque reciente hacía **imposible
+    localizar un informe de hace cinco años**, que es justamente el que
+    documenta la calificación al inicio de la ventana del estudio.
+
+    Es un **generador perezoso a propósito**: quien lo recorre para y las
+    páginas antiguas no se piden. Así el caso normal —el último informe— sigue
+    costando una sola petición para las treinta empresas, y solo se pagina
+    cuando el bloque reciente no tiene lo que se busca.
+
+    Las páginas se recorren de la más reciente a la más antigua, y con
+    `antes_de` se salta la que no puede contener nada anterior a esa fecha,
+    porque empieza después de ella.
+    """
+    yield datos.get("filings", {}).get("recent", {})
+
+    paginas = datos.get("filings", {}).get("files") or []
+    for pagina in sorted(
+        paginas, key=lambda p: str(p.get("filingTo", "")), reverse=True
+    ):
+        nombre = pagina.get("name")
+        if not nombre:
+            continue
+        if antes_de and str(pagina.get("filingFrom", "")) >= antes_de:
+            continue
+        codigo, cuerpo = cliente.obtener(
+            config.URL_PAGINA_PRESENTACIONES_SEC.format(archivo=nombre)
+        )
+        if codigo != 200:
+            # Una página que no responde no invalida la búsqueda: puede que lo
+            # buscado esté en otra. Si no aparece en ninguna, el fallo final lo
+            # dice con claridad.
+            continue
+        yield json.loads(cuerpo)
 
 
 def investigar(

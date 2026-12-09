@@ -394,21 +394,45 @@ Su calificación está documentada en los dos extremos de la ventana: `A+/A2` en
 el 10-K de 2021 y `A/A2` en el de 2026, de modo que la rebaja de un escalón de
 S&P queda registrada en lugar de atribuirle una estabilidad que no tuvo.
 
-#### Defecto de procedencia pendiente
+#### Defecto de procedencia encontrado y corregido
 
-`investigar_ratings.ultimo_informe` solo lee `filings.recent` de la API de la
-SEC, que cubre el último millar de documentos, y no recorre los archivos
-paginados de `filings.files`. Por eso **nueve filas del grupo de estrés citan
-como fuente el 10-K más reciente de la empresa en lugar del vigente al inicio de
-la ventana**, que es el que contiene la calificación que afirman. Las
-calificaciones pueden ser correctas; la cita no sostiene lo que dice, que para
-el principio III es igual de grave.
+`investigar_ratings.ultimo_informe` solo leía `filings.recent` de la API de la
+SEC, que cubre el último millar de documentos, y no recorría los archivos
+paginados de `filings.files`. Por eso **ocho filas del grupo de estrés citaban
+el 10-K más reciente de la empresa en lugar del vigente al inicio de la
+ventana**, que es el que contiene la calificación que afirman. Las
+calificaciones eran correctas; la cita no sostenía lo que decía, que para el
+principio III es igual de grave que un dato falso.
+
+Al corregirlo apareció algo peor que las citas: **las fechas estaban mal**. El
+10-K de VF dice «at the end of March 2021» y la fila decía `2022-03-31`, un año
+de desfase; 3M y Stanley Black & Decker iban desplazadas unos diez meses. Ahora
+cada fila lleva la fecha que su documento sostiene.
+
+Whirlpool **no** estaba en ese grupo: su 10-K actual sí contiene la narración de
+la que se deduce su rating previo, así que su cita apunta al documento correcto
+y lo que queda es que el valor se deduce en lugar de citarse, que ya estaba
+declarado.
+
+#### Trazabilidad automática de las calificaciones
+
+La constitución declara que las calificaciones son «el único punto donde no hay
+trazabilidad automática». Ahora la hay:
+`tests/test_procedencia_ratings.py` descarga cada documento citado y comprueba
+que la calificación de la fila aparece en él. **84 filas comprobadas**, dos
+inferencias declaradas (Whirlpool) y dos excepciones por una limitación del
+extractor.
+
+Esa limitación: **`A` a secas es una calificación válida de S&P y Fitch, y el
+extractor la excluye a propósito** porque una letra `A` suelta aparece en
+cualquier texto inglés como artículo. Las dos filas afectadas —la `A` de S&P de
+Pfizer y la de Stanley Black & Decker— se verificaron leyendo el documento, y su
+texto citado queda en la prueba para que nadie repita la lectura.
 
 #### Siguiente paso
 
-T022 (la prueba de semántica con cifras de KO), T023 a T029 (la extensión del
-panel un año hacia atrás y la re-ejecución de la descarga) y T030c (la
-paginación del extractor de calificaciones), **en la rama
+T022 (la prueba de semántica con cifras de KO) y T023 a T029 (la extensión del
+panel un año hacia atrás y la re-ejecución de la descarga), **en la rama
 `arreglo-vigencia-deuda`** y con su propio pull request, por tratarse de una
 fase ya cerrada.
 

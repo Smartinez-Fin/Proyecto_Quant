@@ -339,11 +339,63 @@ no sostiene lo que afirma**, que para el principio III es igual de grave, y es
 el mismo tipo de defecto que la deuda congelada: una fuente que parece válida y
 no lo es.
 
-- [ ] T030c Ampliar `investigar_ratings.ultimo_informe` para recorrer los
+- [X] T030c Ampliar `investigar_ratings.ultimo_informe` para recorrer los
       archivos paginados de `filings.files`, y rehacer con el 10-K correcto las
-      nueve filas de inicio de ventana del grupo de estrés. El script del
-      scratchpad ya demuestra que la paginación funciona: encontró 31 informes
-      10-K de PFE, 26 anteriores a 2021-11-25
+      filas de inicio de ventana del grupo de estrés. **Hecho el 2026-12-08.**
+
+      La paginación es un **generador perezoso**: quien lo recorre para y las
+      páginas antiguas no se piden, así que el caso normal —el último informe—
+      sigue costando una sola petición para las treinta empresas. Con
+      `antes_de` se salta además la página que empieza después de esa fecha,
+      porque no puede contener nada anterior.
+
+      **Corrección de mi propio recuento**: eran **8** filas mal citadas, no 9
+      ni 10. Las de WHR **no** lo estaban: su 10-K actual sí contiene la
+      narración de la que se deduce el rating previo —«Moody's downgraded our
+      senior unsecured debt rating to Ba1», «S&P downgraded our unsecured debt
+      rating to BB+»—, así que la cita apunta al documento correcto y lo que
+      queda es que el valor previo se deduce en lugar de citarse, que ya estaba
+      declarado. Las 8 reales eran VFC, MMM, SWK y EL, dos filas cada una.
+
+      **Las calificaciones eran correctas; las fechas, no.** El 10-K de VFC
+      dice «at the end of March **2021**» y la fila decía `2022-03-31`, un año
+      de desfase. MMM y SWK iban desplazadas unos diez meses. Solo EL tenía la
+      fecha bien, porque `2021-08-20` es literalmente el «as of» de su informe.
+      Ahora cada fila lleva la fecha que su documento sostiene: la explícita
+      cuando la hay, y la de presentación cuando el informe dice «currently».
+
+      Aparecieron además dos falsos positivos más del extractor, del mismo tipo
+      que el de UNP y GILD: el `A3` de VFC y el `A-` de EL son el mínimo
+      exigido a sus **contrapartes de derivados**, no su calificación.
+- [X] T030d Convertir la verificación de procedencia en prueba del repositorio,
+      en `tests/test_procedencia_ratings.py`. Descarga cada documento citado con
+      `fuente_nivel = regulador` y comprueba que la calificación de la fila
+      aparece en él. Va marcada `red` porque son 35 informes y más de cien
+      megabytes. **Es la trazabilidad automática que el principio III declara
+      que falta**: 84 filas comprobadas, 2 inferencias declaradas y 2
+      excepciones por ceguera del extractor.
+
+      Una segunda prueba, esta sin marcar, comprueba que las excepciones
+      declaradas siguen correspondiendo a filas reales. Una lista de excepciones
+      que nadie revisa acaba tapando defectos nuevos.
+
+### Limitación encontrada: el extractor es ciego a la calificación «A»
+
+`A` a secas es una calificación válida de S&P y de Fitch, pero el extractor la
+excluye **a propósito**: una sola letra `A` aparece en cualquier texto inglés
+como artículo, y admitirla llenaría el resultado de ruido. Hay un test que
+protege esa exclusión, `test_no_confunde_las_letras_sueltas`.
+
+La consecuencia es que dos filas correctas no se pueden verificar
+automáticamente y hubo que leer el documento: la `A` de S&P de **PFE** («our
+current long-term and short-term credit ratings assigned by Standard & Poor's
+are **A** and A-1, respectively») y la de **SWK** («senior unsecured debt (S&P
+**A**, Fitch A-, Moody's Baa1)»). Las dos quedan como excepciones declaradas,
+con su texto citado en la prueba para que nadie tenga que repetir la lectura.
+
+Arreglarlo exigiría detectar la `A` suelta solo cuando va pegada a un nombre de
+agencia o a «rated», lo que es posible pero arriesgado, y la exclusión actual
+está protegida por un test deliberado. Queda documentado y sin tocar.
 
 ### Decisión ya resuelta: qué pasaba con DE (Deere)
 
