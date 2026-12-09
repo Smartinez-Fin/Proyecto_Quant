@@ -143,7 +143,11 @@ def descargar_precios(
     # La ventana se resuelve aqui y no en el valor por defecto de la firma:
     # los valores por defecto se evalúan al importar el modulo, asi que
     # congelarian la configuracion y no habria forma de ajustarla.
-    inicio = inicio or config.VENTANA_INICIO
+    # Por omisión se descarga desde el inicio de CÁLCULO y no desde el del
+    # estudio: la fase 2 estima la volatilidad sobre una ventana móvil de 252
+    # días, así que sin el año previo el primer año del estudio quedaría sin
+    # estimación (FR-025). El periodo publicado sigue siendo el del estudio.
+    inicio = inicio or config.VENTANA_INICIO_CALCULO
     fin = fin or config.VENTANA_FIN
 
     # La sesión se ata al transporte real, de modo que todo descargador

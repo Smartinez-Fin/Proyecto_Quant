@@ -418,6 +418,93 @@ def test_rellena_los_periodos_que_la_principal_no_publica() -> None:
     ), "mezclar etiquetas tiene que avisar del salto, no aplicarse en silencio"
 
 
+def test_descarta_el_candidato_cuya_resta_da_un_valor_imposible() -> None:
+    """**El caso de McDonald's.**
+
+    `LongTermDebt - LongTermDebtNoncurrent` deberia dar la parte corriente, y lo
+    hace en Coca-Cola, Walmart y Altria. En McDonald's da valores negativos,
+    porque etiqueta `LongTermDebt` con un alcance distinto.
+
+    Una deuda negativa no es un dato que haya que arreglar: es la prueba de que
+    esa identidad no vale para esa empresa. El candidato se descarta y se pasa
+    al siguiente, en lugar de dejar que el panel aborte mas adelante.
+    """
+    total = respuesta_sec(
+        "LongTermDebt",
+        [{"end": "2024-12-31", "filed": "2025-02-20", "val": 30_000, "accn": "m"}],
+    )
+    no_corriente = respuesta_sec(
+        "LongTermDebtNoncurrent",
+        [{"end": "2024-12-31", "filed": "2025-02-20", "val": 38_000, "accn": "m"}],
+    )
+    respaldo = respuesta_sec(
+        "LongTermDebtAndCapitalLeaseObligationsCurrent",
+        [{"end": "2024-12-31", "filed": "2025-02-20", "val": 1_200, "accn": "m"}],
+    )
+    registro: list[str] = []
+    cli = cliente(
+        {
+            "LongTermDebt.json": (200, total),
+            "LongTermDebtNoncurrent.json": (200, no_corriente),
+            "LongTermDebtAndCapitalLeaseObligationsCurrent.json": (200, respaldo),
+        },
+        registro,
+    )
+
+    hechos = cli.obtener_hechos("0000063908", "deuda_corto")
+
+    assert all(h.valor >= 0 for h in hechos), "no se publica una deuda negativa"
+    assert hechos[0].valor == 1_200.0, "debe usarse el candidato siguiente"
+    assert any("valor(es) negativo(s)" in a for a in cli.avisos), (
+        "descartar un candidato tiene que quedar avisado"
+    )
+
+
+def test_las_acciones_no_se_rellenan_con_otra_etiqueta() -> None:
+    """Su cadena es un respaldo por CALIDAD, no por disponibilidad temporal.
+
+    `EntityCommonStockSharesOutstanding` es un conteo puntual de la portada y
+    `WeightedAverageNumberOfSharesOutstandingBasic` es un promedio del periodo.
+    Mezclarlos dentro de una serie hace saltar el patrimonio por razones
+    contables y no economicas: en Intel producia saltos de hasta el 8,9 %
+    alternando entre etiquetas cada trimestre.
+    """
+    puntual = respuesta_sec(
+        "EntityCommonStockSharesOutstanding",
+        hechos_trimestrales(date(2022, 3, 31), date(2026, 9, 30), 1_000_000.0),
+        taxonomia="dei",
+        unidad="shares",
+    )
+    promedio = respuesta_sec(
+        "WeightedAverageNumberOfSharesOutstandingBasic",
+        hechos_trimestrales(date(2021, 3, 31), date(2026, 9, 30), 900_000.0),
+        unidad="shares",
+    )
+    registro: list[str] = []
+    cli = cliente(
+        {
+            "EntityCommonStockSharesOutstanding.json": (200, puntual),
+            "WeightedAverageNumberOfSharesOutstandingBasic.json": (200, promedio),
+        },
+        registro,
+    )
+
+    hechos = cli.obtener_hechos("0000050863", "acciones")
+
+    etiquetas = {h.etiqueta for h in hechos}
+    assert len(etiquetas) == 1, (
+        f"la serie de acciones debe usar una sola etiqueta, usa {etiquetas}"
+    )
+    assert not any("rellenados" in a for a in cli.avisos)
+
+
+def test_la_deuda_si_se_rellena() -> None:
+    """La contrapartida: en la deuda el relleno es lo que resuelve a KO."""
+    assert "deuda_corto" in config.CONCEPTOS_CON_RELLENO
+    assert "deuda_largo" in config.CONCEPTOS_CON_RELLENO
+    assert "acciones" not in config.CONCEPTOS_CON_RELLENO
+
+
 def test_el_relleno_conserva_las_reexpresiones() -> None:
     """Un periodo con dos publicaciones las mantiene las dos.
 
@@ -439,6 +526,172 @@ def test_el_relleno_conserva_las_reexpresiones() -> None:
 
     assert len(hechos) == 2
     assert {h.valor for h in hechos} == {100.0, 110.0}
+
+
+# ---------------------------------------------------------------------------
+# Semantica de la cadena de deuda a largo plazo
+# ---------------------------------------------------------------------------
+
+#: Cifras reales de Coca-Cola, en dolares, verificadas contra `companyconcept`
+#: de la SEC. Al cierre de 2026-10-02 publica las tres etiquetas a la vez, y
+#: cumplen `no_corriente == incluye_corriente - corriente` en 11 de 11 periodos
+#: comunes (13 de 13 en Lowe's). Eso demuestra que
+#: `LongTermDebtAndCapitalLeaseObligations` **ya es** la parte no corriente.
+KO_NO_CORRIENTE = 36_623_000_000.0
+KO_INCLUYE_CORRIENTE = 41_546_000_000.0
+KO_CORRIENTE = 4_923_000_000.0
+
+#: Las mismas cifras para la otra pareja de la cadena, al cierre de 2024-03-29.
+#: Aqui `LongTermDebt` SI es el total, y restarle la parte corriente da la no
+#: corriente: 57 de 57 periodos en Coca-Cola y 27 de 27 en Walmart.
+KO_LARGO_TOTAL = 36_496_000_000.0
+KO_LARGO_CORRIENTE = 1_392_000_000.0
+KO_LARGO_NO_CORRIENTE = 35_104_000_000.0
+
+
+def test_la_deuda_a_largo_no_resta_dos_veces_la_parte_corriente() -> None:
+    """**El defecto que subestimaba la deuda de nueve empresas.**
+
+    La cadena restaba la parte corriente a
+    `LongTermDebtAndCapitalLeaseObligations`, que ya la excluye. En Coca-Cola
+    eso daba 31.700 millones en lugar de 36.623, un 11,5 % menos.
+
+    Las 284 pruebas de entonces pasaban con el error, porque comprobaban que la
+    cadena devolvia datos y no que significaran lo que se creia. Esta lo fija.
+    """
+    cuerpo = respuesta_sec(
+        "LongTermDebtAndCapitalLeaseObligations",
+        [
+            {
+                "end": "2026-10-02",
+                "filed": "2026-10-28",
+                "val": KO_NO_CORRIENTE,
+                "accn": "ko-q3",
+            }
+        ],
+    )
+    corriente = respuesta_sec(
+        "LongTermDebtAndCapitalLeaseObligationsCurrent",
+        [
+            {
+                "end": "2026-10-02",
+                "filed": "2026-10-28",
+                "val": KO_CORRIENTE,
+                "accn": "ko-q3",
+            }
+        ],
+    )
+    registro: list[str] = []
+    cli = cliente(
+        {
+            "LongTermDebtAndCapitalLeaseObligations.json": (200, cuerpo),
+            "LongTermDebtAndCapitalLeaseObligationsCurrent.json": (200, corriente),
+        },
+        registro,
+    )
+
+    hechos = cli.obtener_hechos("0000021344", "deuda_largo")
+
+    assert len(hechos) == 1
+    assert hechos[0].valor == KO_NO_CORRIENTE
+    assert hechos[0].valor != KO_NO_CORRIENTE - KO_CORRIENTE, (
+        "restar la parte corriente a una etiqueta que ya la excluye es "
+        "restarla dos veces"
+    )
+
+
+def test_las_dos_rutas_de_la_cadena_dan_la_misma_deuda_a_largo() -> None:
+    """Describen la misma linea del balance, asi que deben coincidir.
+
+    Es la forma mas fuerte de fijar la semantica: una empresa que solo publica
+    `...IncludingCurrentMaturities` necesita la resta, y otra que publica
+    `LongTermDebtAndCapitalLeaseObligations` no la necesita, y las dos tienen
+    que llegar al mismo numero. Si alguien vuelve a poner la resta donde no va,
+    las dos rutas dejan de coincidir.
+    """
+    incluye = respuesta_sec(
+        "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
+        [
+            {
+                "end": "2026-10-02",
+                "filed": "2026-10-28",
+                "val": KO_INCLUYE_CORRIENTE,
+                "accn": "ko-q3",
+            }
+        ],
+    )
+    corriente = respuesta_sec(
+        "LongTermDebtAndCapitalLeaseObligationsCurrent",
+        [
+            {
+                "end": "2026-10-02",
+                "filed": "2026-10-28",
+                "val": KO_CORRIENTE,
+                "accn": "ko-q3",
+            }
+        ],
+    )
+    registro: list[str] = []
+    cli = cliente(
+        {
+            "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities.json": (
+                200,
+                incluye,
+            ),
+            "LongTermDebtAndCapitalLeaseObligationsCurrent.json": (200, corriente),
+        },
+        registro,
+    )
+
+    hechos = cli.obtener_hechos("0000021344", "deuda_largo")
+
+    assert len(hechos) == 1
+    assert hechos[0].valor == pytest.approx(KO_NO_CORRIENTE)
+
+
+def test_a_long_term_debt_si_hay_que_restarle_la_parte_corriente() -> None:
+    """`LongTermDebt` es el total, al contrario que la etiqueta de arrendamientos.
+
+    Verificado en 57 de 57 periodos de Coca-Cola y 27 de 27 de Walmart: la
+    resta reproduce exactamente `LongTermDebtNoncurrent`. Quitarla aqui
+    sobreestimaria la deuda a largo plazo.
+    """
+    total = respuesta_sec(
+        "LongTermDebt",
+        [
+            {
+                "end": "2024-03-29",
+                "filed": "2024-04-30",
+                "val": KO_LARGO_TOTAL,
+                "accn": "ko-2024q1",
+            }
+        ],
+    )
+    corriente = respuesta_sec(
+        "LongTermDebtCurrent",
+        [
+            {
+                "end": "2024-03-29",
+                "filed": "2024-04-30",
+                "val": KO_LARGO_CORRIENTE,
+                "accn": "ko-2024q1",
+            }
+        ],
+    )
+    registro: list[str] = []
+    cli = cliente(
+        {
+            "LongTermDebt.json": (200, total),
+            "LongTermDebtCurrent.json": (200, corriente),
+        },
+        registro,
+    )
+
+    hechos = cli.obtener_hechos("0000021344", "deuda_largo")
+
+    assert len(hechos) == 1
+    assert hechos[0].valor == pytest.approx(KO_LARGO_NO_CORRIENTE)
+    assert hechos[0].valor != KO_LARGO_TOTAL, "sin la resta se cuenta de mas"
 
 
 def test_un_404_pasa_al_siguiente_candidato() -> None:

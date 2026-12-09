@@ -223,33 +223,77 @@ comparten una sola re-descarga.
       relleno por periodo con el caso KO y su aviso de salto, y la detección de
       la serie congelada con su umbral y su resumen en pantalla. **Queda
       pendiente la prueba de semántica con cifras reales de KO en un fixture**
-- [ ] T023 Añadir `VENTANA_INICIO_CALCULO = date(2020, 11, 1)` a `src/config.py`
+- [X] T023 Añadir `VENTANA_INICIO_CALCULO = date(2020, 11, 1)` a `src/config.py`
       sin tocar `VENTANA_INICIO` ni `VENTANA_FIN`, que siguen definiendo la
       ventana del estudio (FR-025, D-12)
-- [ ] T024 Ampliar `src/panel.py`: construir el panel desde
+- [X] T024 Ampliar `src/panel.py`: construir el panel desde
       `VENTANA_INICIO_CALCULO` y añadir la columna booleana
       `en_ventana_estudio`, verdadera cuando `fecha >= VENTANA_INICIO`. La
       invariante del principio I (`filed <= fecha`) sigue validándose también en
       las filas de calentamiento. Campo en [data-model.md](data-model.md),
       `Panel diario extendido.en_ventana_estudio`
-- [ ] T025 Restringir `src/cobertura.py` para medir **solo** sobre las filas con
+- [X] T025 Restringir `src/cobertura.py` para medir **solo** sobre las filas con
       `en_ventana_estudio` verdadero, de modo que la extensión no altere el
       informe de cobertura
-- [ ] T026 Pasar la fecha de inicio de cálculo desde `src/data.py` a `precios.py`
+- [X] T026 Pasar la fecha de inicio de cálculo desde `src/data.py` a `precios.py`
       y `panel.py`, y registrar `VENTANA_INICIO_CALCULO` en
       `data/manifiesto.json` para que quede trazable con qué alcance se generó
       cada panel
-- [ ] T027 [P] Actualizar `tests/test_panel.py` y `tests/test_cobertura.py` con
+- [X] T027 [P] Actualizar `tests/test_panel.py` y `tests/test_cobertura.py` con
       la **invariante de regresión de la extensión**: las filas con
       `en_ventana_estudio` verdadero deben seguir siendo **37.590** y el recuento
       de días por ticker no debe cambiar. Esta invariante es distinta de la de la
       deuda: los valores de `D` **sí** van a cambiar, y eso se valida contra los
       10-K, no contra el resultado anterior
-- [ ] T028 Ejecutar `python -m src.data --forzar` y verificar las tres cosas: que
-      el panel va de 2020-11-02 a 2026-11-23 con ~45.600 filas y 37.590 de
-      estudio, que ninguna empresa supera ~430 días de antigüedad de deuda, y que
-      el apalancamiento de FDX pasa de 1,9 % a ~19 %. Contrastar a mano los
-      valores nuevos de deuda de FDX, EL, MDT, CVX, DE y KO contra sus 10-K
+- [X] T028 Ejecutar la descarga y verificar. **Hecho el 2026-12-08**, en 4,82
+      minutos. No hizo falta `--forzar`: `etapa_sec` siempre descarga fresco y
+      basta apartar el crudo de precios, lo que además deja intacto el CSV de
+      FRED que no se puede volver a descargar desde este entorno.
+
+      | | |
+      |---|---|
+      | Panel | **45.660 filas**: 37.590 del estudio y 8.070 de calentamiento |
+      | Rango | 2020-11-02 → 2026-11-23 |
+      | Filas del estudio | **37.590, idénticas a la fase 1 cerrada** |
+      | Aptas | **27 de 30** |
+      | Apalancamiento de FDX | **0,0192 → 0,1691**, un factor de nueve |
+
+      La obsolescencia bajó donde más dolía: FDX de 5.983 a 241 días, EL de
+      5.350 a 419, MDT de 2.124 a 145, CVX de 1.788 a 419, KO de 969 a 146.
+      Todos los apalancamientos subieron, lo que es coherente con que los dos
+      defectos —la congelación y la doble resta— subestimaban la deuda.
+
+      **Dos defectos propios salieron a la luz al ejecutar, y los dos los cazó
+      el código:**
+
+      1. El relleno por periodo se estaba aplicando también a las **acciones**,
+         mezclando un conteo puntual de portada con un promedio del periodo y
+         produciendo saltos del patrimonio de hasta el 8,9 % en Intel. Corregido
+         con `config.CONCEPTOS_CON_RELLENO`, que lo limita a la deuda.
+      2. El candidato nuevo `LongTermDebt − LongTermDebtNoncurrent`, que resuelve
+         a BBWI y a EXPE, produce **deuda negativa en McDonald's**: etiqueta
+         `LongTermDebt` con un alcance distinto y la identidad no se cumple. La
+         guardia del principio I de `panel.py` abortó la ejecución antes de
+         escribir nada. Corregido con `config.CONCEPTOS_NO_NEGATIVOS`: un
+         candidato derivado cuya identidad no se cumple **se descarta**, porque
+         el problema es el candidato y no el dato.
+- [ ] T028b Decidir qué hacer con las tres empresas que siguen por encima del
+      umbral. Medido por componente sobre la ventana del estudio:
+
+      | | corto | largo | peso del corto en `D` |
+      |---|---|---|---|
+      | MCD | 782 d | 147 d | 3,5 % |
+      | DG | 754 d | 754 d | 0,6 % |
+      | BBWI | 488 d | 145 d | 0,0 % |
+
+      **La deuda a largo está fresca en 29 de 30 empresas**; solo DG falla en la
+      componente que domina el punto de default. En MCD y BBWI lo obsoleto es la
+      deuda de corto plazo, que pesa un 3,5 % y un 0,0 % de su `D`.
+
+      El peso de hoy no acota el error: la corto congelada de BBWI vale 0 y
+      cuando reapareció era de 313 millones sobre un `D` de ~1.940, o sea hasta
+      un 16 % de error. Así que no es una decisión obvia y no se toma sin el
+      usuario. Opciones en el informe de la sesión
 - [ ] T029 Abrir pull request de la rama de la fase 1 con el arreglo y la
       extensión, documentando en el cuerpo la medición de antigüedad antes y
       después

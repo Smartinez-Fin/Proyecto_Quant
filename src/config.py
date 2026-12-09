@@ -137,10 +137,54 @@ class Componente(NamedTuple):
 #: fallaron porque solo se había validado contra una. El patrón dominante es
 #: `LongTermDebtAndCapitalLeaseObligations`, que usan las empresas que
 #: presentan la deuda junto con los arrendamientos financieros.
+#: Conceptos cuya serie PUEDE completarse por periodo con varias etiquetas.
+#:
+#: Solo la deuda. Sus candidatos miden lo mismo con variantes contables —con o
+#: sin arrendamientos financieros— y hay empresas que cambian de etiqueta a
+#: mitad del periodo, como Coca-Cola en 2024, de modo que sin el relleno su
+#: deuda se queda congelada.
+#:
+#: Las **acciones quedan fuera a propósito**. Su cadena es un respaldo *por
+#: calidad* y no por disponibilidad: `EntityCommonStockSharesOutstanding` es un
+#: conteo puntual de la portada, `CommonStockSharesOutstanding` es el del
+#: balance y `WeightedAverageNumberOfSharesOutstandingBasic` es un **promedio
+#: del periodo**, que no es un conteo. Mezclarlos dentro de una misma serie hace
+#: saltar el patrimonio por razones contables y no económicas: en Intel producía
+#: saltos de hasta el 8,9 % alternando entre las tres cada trimestre.
+CONCEPTOS_CON_RELLENO: tuple[str, ...] = ("deuda_corto", "deuda_largo")
+
+#: Conceptos cuyos valores no pueden ser negativos por definición.
+#:
+#: Sirve para descartar un candidato **derivado** cuya identidad contable no se
+#: cumple en esa empresa. `LongTermDebt − LongTermDebtNoncurrent` debería dar la
+#: parte corriente, y lo hace en Coca-Cola, Walmart y Altria; en McDonald's da
+#: valores negativos, porque etiqueta `LongTermDebt` con un alcance distinto.
+#: Una deuda negativa no es un dato que haya que arreglar: es la prueba de que
+#: esa resta no vale para esa empresa, y el candidato se descarta.
+CONCEPTOS_NO_NEGATIVOS: tuple[str, ...] = (
+    "deuda_corto",
+    "deuda_largo",
+    "acciones",
+)
+
 ETIQUETAS: dict[str, tuple[tuple[Componente, ...], ...]] = {
     "deuda_corto": (
         (Componente("us-gaap", "DebtCurrent"),),
         (Componente("us-gaap", "LongTermDebtCurrent"),),
+        # La misma magnitud deducida por identidad contable: el total de deuda
+        # a largo plazo menos su parte no corriente **es** su parte corriente.
+        # La identidad se verificó en el sentido inverso —`LongTermDebtNoncurrent
+        # == LongTermDebt − LongTermDebtCurrent` en 57 de 57 periodos de KO y 27
+        # de 27 de WMT—, así que despejar el otro término es legítimo.
+        #
+        # Hace falta porque hay empresas que publican el total y la parte no
+        # corriente cada trimestre pero la corriente solo de año en año: BBWI
+        # declara las dos primeras en 24 periodos y `DebtCurrent` con huecos de
+        # 728 días. Sin esta pareja su deuda de corto plazo queda congelada.
+        (
+            Componente("us-gaap", "LongTermDebt"),
+            Componente("us-gaap", "LongTermDebtNoncurrent", signo=-1),
+        ),
         # Deuda con arrendamientos: la parte corriente, más los préstamos de
         # corto plazo cuando la empresa los declara por separado.
         (

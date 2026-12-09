@@ -66,17 +66,43 @@ def _antiguedad_maxima_deuda(del_ticker: pd.DataFrame):
     return int(dias.loc[posicion]), del_ticker.loc[posicion, "fecha"]
 
 
+def solo_del_estudio(panel: pd.DataFrame) -> pd.DataFrame:
+    """Deja únicamente las filas de la ventana del estudio.
+
+    El panel abarca un año más que el estudio, porque la fase 2 necesita
+    calentamiento para su ventana de volatilidad (FR-025). La cobertura mide
+    **solo el estudio**: incluir el calentamiento cambiaría el denominador y el
+    umbral del 95 % dejaría de significar lo que dice.
+
+    Un panel sin la columna se devuelve tal cual, para que un panel antiguo
+    siga leyéndose.
+    """
+    if panel.empty or "en_ventana_estudio" not in panel.columns:
+        return panel
+    return panel[panel["en_ventana_estudio"].astype(bool)]
+
+
 def _dias_de_mercado(panel: pd.DataFrame, dias_mercado) -> int:
-    """Cuenta los días en que el mercado cotizó.
+    """Cuenta los días en que el mercado cotizó **dentro del estudio**.
 
     El denominador son los **días de mercado observados**, no los días
     laborables del calendario. Usar `bdate_range` contaría los nueve o diez
     festivos de bolsa de cada año como días perdidos, toda empresa saldría con
     un 96 % en lugar de un 100 %, y el umbral del 95 % dejaría de significar
     lo que dice.
+
+    Las fechas que llegan en `dias_mercado` vienen de la tabla de precios, que
+    ahora incluye el año de calentamiento, así que se recortan al estudio. Sin
+    ese recorte toda empresa saldría con un 82 % y las treinta serían no aptas.
     """
     if dias_mercado is not None:
-        return len(set(dias_mercado))
+        fechas = pd.Series(list(dias_mercado)).drop_duplicates()
+        if fechas.empty:
+            return 0
+        del_estudio = fechas[
+            pd.to_datetime(fechas) >= pd.Timestamp(config.VENTANA_INICIO)
+        ]
+        return int(len(del_estudio))
     if panel.empty:
         return 0
     return int(panel["fecha"].nunique())
@@ -166,6 +192,10 @@ def calcular_cobertura(
         raise ConfiguracionInvalida(
             f"el universo no tiene las columnas {faltan}"
         )
+
+    # El calentamiento se descarta antes de medir cualquier cosa: la cobertura,
+    # la antigüedad de la deuda y las divisiones son del estudio.
+    panel = solo_del_estudio(panel)
 
     habiles = _dias_de_mercado(panel, dias_mercado)
     filas = []

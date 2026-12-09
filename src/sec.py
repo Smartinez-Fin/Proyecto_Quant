@@ -272,6 +272,19 @@ class ClienteSEC:
                 intentados.append(f"{nombre} (sin periodos comunes)")
                 continue
 
+            negativos = self._negativos(combinados, concepto)
+            if negativos:
+                # El candidato se descarta, no el dato. Una resta que da un
+                # valor imposible demuestra que la identidad contable en la que
+                # se apoya no se cumple en esta empresa.
+                intentados.append(f"{nombre} ({negativos} valores negativos)")
+                self.avisos.append(
+                    f"{cik}/{concepto}: se descarto {nombre} porque produce "
+                    f"{negativos} valor(es) negativo(s); la identidad contable "
+                    f"que supone no se cumple en esta empresa"
+                )
+                continue
+
             dias = _dias_cubiertos(combinados)
             intentados.append(f"{nombre} ({dias} dias)")
             disponibles.append((prioridad, nombre, combinados, dias))
@@ -295,10 +308,16 @@ class ClienteSEC:
             )
 
         # Nivel 2: el resto rellena solo los periodos que a la primaria le
-        # faltan, en orden de prioridad de la cadena.
-        resto = sorted(
-            (c for c in disponibles if c is not primaria), key=lambda c: c[0]
-        )
+        # faltan, en orden de prioridad de la cadena. Solo para los conceptos
+        # cuyos candidatos miden lo mismo (`config.CONCEPTOS_CON_RELLENO`): en
+        # las acciones, rellenar mezclaría un conteo puntual con un promedio del
+        # periodo y haría saltar el patrimonio sin motivo económico.
+        if concepto in config.CONCEPTOS_CON_RELLENO:
+            resto = sorted(
+                (c for c in disponibles if c is not primaria), key=lambda c: c[0]
+            )
+        else:
+            resto = []
 
         seleccion: dict[date, list[Hecho]] = {}
         origen: dict[date, str] = {}
@@ -362,6 +381,17 @@ class ClienteSEC:
                 f"con un salto de valor de {medida}. Revisar que no se lea "
                 f"como un evento de credito"
             )
+
+    @staticmethod
+    def _negativos(hechos: list[Hecho], concepto: str) -> int:
+        """Cuántos valores de un concepto que no admite negativos lo son.
+
+        Devuelve cero para los conceptos que sí pueden ser negativos, de modo
+        que la comprobación no se aplique donde no corresponde.
+        """
+        if concepto not in config.CONCEPTOS_NO_NEGATIVOS:
+            return 0
+        return sum(1 for h in hechos if h.valor < 0)
 
     def _combinar(
         self,

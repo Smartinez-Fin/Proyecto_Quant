@@ -9,12 +9,13 @@ la capitalizacion real de la empresa.
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from src import config
 from src.errores import ConfiguracionInvalida, ValorImposible
 from src.modelos import Hecho, hechos_desde_respuesta
 from src.panel import COLUMNAS_PANEL, _validar_panel, construir_panel
@@ -63,6 +64,85 @@ def tabla_tasas(fechas: list[date], r: float = 0.05) -> pd.DataFrame:
 
 UNIVERSO_X = pd.DataFrame({"ticker": ["X"], "cik": ["0000000001"]})
 SIN_DIVISIONES = pd.DataFrame(columns=["ticker", "fecha", "factor"])
+
+
+# ---------------------------------------------------------------------------
+# Calentamiento y ventana del estudio (FR-025)
+# ---------------------------------------------------------------------------
+
+
+def panel_con_calentamiento(monkeypatch, dias_previos: int, dias_estudio: int):
+    """Panel con dias anteriores al estudio, como los que trae la extension."""
+    inicio_estudio = date(2024, 6, 3)
+    monkeypatch.setattr(config, "VENTANA_INICIO", inicio_estudio)
+    monkeypatch.setattr(config, "VENTANA_FIN", date(2024, 12, 31))
+    monkeypatch.setattr(
+        config, "VENTANA_INICIO_CALCULO", inicio_estudio - timedelta(days=60)
+    )
+
+    fechas = [
+        d.date()
+        for d in pd.bdate_range(end=inicio_estudio, periods=dias_previos + 1)
+    ][:-1]
+    fechas += [
+        d.date()
+        for d in pd.bdate_range(start=inicio_estudio, periods=dias_estudio)
+    ]
+
+    hechos = tabla_hechos(
+        [hecho("deuda_corto", date(2024, 3, 31), date(2024, 4, 15), 100.0)],
+        [hecho("deuda_largo", date(2024, 3, 31), date(2024, 4, 15), 400.0)],
+        [hecho("acciones", date(2024, 3, 31), date(2024, 4, 15), 1_000.0)],
+    )
+    return construir_panel(
+        hechos,
+        tabla_precios(fechas, [10.0] * len(fechas)),
+        SIN_DIVISIONES,
+        tabla_tasas(fechas),
+        UNIVERSO_X,
+    ), inicio_estudio, len(fechas)
+
+
+def test_el_panel_marca_que_dias_son_del_estudio(monkeypatch) -> None:
+    """FR-025: el calentamiento esta en el panel pero separado del estudio.
+
+    Sin esta columna no habria forma de distinguir un dia que la fase 2 debe
+    publicar de uno que solo existe para alimentar la ventana de volatilidad.
+    """
+    panel, inicio_estudio, total = panel_con_calentamiento(monkeypatch, 15, 20)
+
+    assert "en_ventana_estudio" in panel.columns
+    assert len(panel) == total == 35
+
+    del_estudio = panel[panel["en_ventana_estudio"]]
+    calentamiento = panel[~panel["en_ventana_estudio"]]
+
+    assert len(del_estudio) == 20
+    assert len(calentamiento) == 15
+    assert del_estudio["fecha"].min() == inicio_estudio
+    assert calentamiento["fecha"].max() < inicio_estudio
+
+
+def test_el_calentamiento_tambien_cumple_el_principio_i(monkeypatch) -> None:
+    """Las filas previas son las mas expuestas a quedarse sin hecho vigente.
+
+    Son las mas antiguas del panel, asi que si la logica de vigencia fallara en
+    algun sitio seria aqui. La guardia interna las valida igual que a las demas.
+    """
+    panel, _, _ = panel_con_calentamiento(monkeypatch, 15, 20)
+
+    calentamiento = panel[~panel["en_ventana_estudio"]]
+    assert not calentamiento.empty
+    assert (calentamiento["filed_deuda"] <= calentamiento["fecha"]).all()
+    assert (calentamiento["filed_acciones"] <= calentamiento["fecha"]).all()
+
+
+def test_sin_calentamiento_todas_las_filas_son_del_estudio(monkeypatch) -> None:
+    """Igualar las dos fechas deja el panel como antes de la extension."""
+    panel, _, total = panel_con_calentamiento(monkeypatch, 0, 20)
+
+    assert len(panel) == total == 20
+    assert panel["en_ventana_estudio"].all()
 
 
 # ---------------------------------------------------------------------------
