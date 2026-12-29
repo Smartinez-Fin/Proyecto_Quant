@@ -2,7 +2,7 @@
 
 > Sistema de alerta temprana de riesgo de crédito que usa información del mercado accionario para estimar, día a día, la probabilidad de que una empresa no pueda pagar su deuda.
 
-![Python](https://img.shields.io/badge/Python-3.11+-blue) ![Streamlit](https://img.shields.io/badge/Dashboard-Streamlit-red) ![Estado](https://img.shields.io/badge/estado-en%20desarrollo-yellow)
+![Python](https://img.shields.io/badge/Python-3.11+-blue) ![Streamlit](https://img.shields.io/badge/Dashboard-Streamlit-red) ![Estado](https://img.shields.io/badge/estado-terminado-brightgreen) ![Tests](https://img.shields.io/badge/tests-357%20passed-brightgreen)
 
 ---
 
@@ -37,6 +37,13 @@ Este proyecto implementa el modelo estructural de crédito de **Merton (1974)** 
 - Presenta los resultados en un dashboard interactivo.
 
 **Pregunta central:** *¿Puede el mercado de acciones anticipar el deterioro crediticio de una empresa antes que las agencias de calificación?*
+
+**Respuesta corta.** El modelo ordena las 30 empresas igual que las agencias
+—correlación de rangos **−0,851**, sin solapamiento entre grado de inversión y
+grado especulativo— y en las cuatro rebajas que se pueden fechar con fuente
+primaria, la señal se deterioró **antes** que la agencia, con una antelación
+mediana de **227 días**. Con cuatro eventos eso es indicativo y no concluyente,
+y los detalles de por qué están en [Resultados](#resultados).
 
 ---
 
@@ -163,47 +170,57 @@ Proyecto_Quant/
 ├── README.md
 ├── CLAUDE.md               # Instrucciones de desarrollo para Claude Code
 ├── requirements.txt
-├── .gitignore
 ├── .env.example            # Plantilla de .env (SEC_USER_AGENT)
-├── .specify/               # Spec Kit: constitución, plantillas, scripts PowerShell
-├── .claude/skills/         # Spec Kit: comandos /speckit-* para Claude Code
+├── .specify/memory/        # Constitución del proyecto (v1.2.0)
 ├── specs/                  # Especificación, plan y contratos de cada fase
-│   └── 001-fase-1-datos/
+│   ├── 001-fase-1-datos/
+│   └── 002-fase-2-modelo/
 ├── src/
-│   ├── data.py             # Orquestador y CLI: módulo público de la fase 1
 │   ├── config.py           # Ventana fija, rutas, umbrales, etiquetas XBRL
 │   ├── errores.py          # Excepciones que exigen contexto
-│   ├── modelos.py          # Forma de un hecho contable y lectura del JSON
-│   ├── entradas.py         # Carga y validación de datos_entrada/
-│   ├── sec.py              # Cliente XBRL con limitador de peticiones
-│   ├── precios.py          # yfinance: dos series y divisiones
-│   ├── tasas.py            # Tasa libre de riesgo (fuente aislada)
-│   ├── vigencia.py         # Punto en el tiempo: sin look-ahead bias
-│   ├── splits.py           # Factor acumulado de divisiones
-│   ├── panel.py            # Ensamblado del panel diario
-│   ├── cobertura.py        # Informe de cobertura y aptitud
-│   ├── investigar_ratings.py  # Apoyo a T007: ratings desde los 10-K
-│   ├── merton.py           # Modelo Merton/KMV: V, σ_V, DD, PD (fase 2)
-│   └── analysis.py         # Validación y métricas (fase 3)
-├── notebooks/
-│   └── analisis.ipynb      # Exploración y gráficos
+│   ├── escritura.py        # Escritura atómica
+│   │
+│   ├── data.py             # ◀ Público de la fase 1: descarga y panel
+│   ├── modelos.py          #   Forma de un hecho contable y lectura del JSON
+│   ├── entradas.py         #   Carga y validación de datos_entrada/
+│   ├── sec.py              #   Cliente XBRL con limitador y cadena de etiquetas
+│   ├── precios.py          #   yfinance: dos series y divisiones
+│   ├── tasas.py            #   Tasa libre de riesgo (fuente aislada)
+│   ├── vigencia.py         #   Punto en el tiempo: sin look-ahead bias
+│   ├── splits.py           #   Factor acumulado de divisiones
+│   ├── panel.py            #   Ensamblado del panel diario
+│   ├── cobertura.py        #   Cobertura, frescura de la deuda y aptitud
+│   ├── investigar_ratings.py  #  Ratings desde los 10-K, con paginación
+│   │
+│   ├── merton.py           # ◀ Público de la fase 2: serie diaria y diagnóstico
+│   ├── formulas.py         #   Matemática pura: Merton, DD, PD
+│   ├── volatilidad.py      #   Ventana móvil: la frontera del principio I
+│   ├── iteracion.py        #   Bucle de Vassalou & Xing
+│   │
+│   ├── analysis.py         # ◀ Público de la fase 3: modelo vs agencias
+│   └── figuras.py          #   Figuras del README en SVG, sin dependencias
 ├── app/
-│   └── streamlit_app.py    # Dashboard interactivo
-├── tests/
-│   ├── test_smoke.py       # Test de humo (imports)
-│   └── test_merton.py      # Pruebas unitarias del modelo
-├── datos_entrada/          # Universo, ratings y eventos — manual, SÍ versionado
-└── data/                   # Datos descargados (no versionados)
+│   └── streamlit_app.py    # Dashboard de cinco vistas (fase 4)
+├── tests/                  # 357 pruebas, más 12 de integración marcadas `red`
+├── docs/                   # Figuras del README, generadas
+├── datos_entrada/          # Universo, ratings, eventos y reorganizaciones
+│                           #   — recopilación manual, SÍ versionada
+└── data/                   # Datos descargados y derivados (no versionados)
 ```
 
-> Archivos que existen hoy: la estructura con `src/*.py` vacíos (solo
-> docstring), `tests/test_smoke.py` y la especificación completa de la fase 1 en
-> `specs/001-fase-1-datos/`. `datos_entrada/`, los módulos auxiliares y el resto
-> de los tests se crean al implementar la fase 1; `analisis.ipynb`,
-> `streamlit_app.py` y `test_merton.py`, en las fases 2–4.
->
-> Cada fase expone un único módulo público en `src/`, que puede apoyarse en
-> módulos auxiliares planos. Lo fija la constitución v1.1.0.
+Cada fase expone **un único módulo público** en `src/`, que puede apoyarse en
+módulos auxiliares planos. Lo fija la constitución (v1.2.0), que también exige
+una enmienda escrita para crear una carpeta de primer nivel: `docs/` la tiene.
+
+### Lo que produce cada fase
+
+| Comando | Salida | Duración |
+|---|---|---|
+| `python -m src.data` | `panel_diario.parquet` (45.660 filas), `cobertura.csv`, `manifiesto.json` | ~5 min |
+| `python -m src.merton` | `dd_diario.parquet` (37.590 filas), `descartes_merton.csv`, `diagnostico_merton.csv` | ~2 min |
+| `python -m src.analysis` | `ordenamiento_ratings.csv`, `comparacion_grupos.csv`, `estudios_evento.csv` | < 5 s |
+| `python -m src.figuras` | las tres figuras SVG de este README | < 5 s |
+| `streamlit run app/streamlit_app.py` | el dashboard | — |
 
 ---
 
@@ -225,35 +242,135 @@ pip install -r requirements.txt
 # 4. Configurar el User-Agent para la SEC (nombre y correo)
 copy .env.example .env        # Windows; luego edita SEC_USER_AGENT
 
-# 5. Descargar datos
-python -m src.data
+# 5. Reproducir el estudio entero, en orden
+python -m src.data        # descarga y panel diario   (~5 min)
+python -m src.merton      # distancia y probabilidad  (~2 min)
+python -m src.analysis    # modelo frente a agencias  (<5 s)
+python -m src.figuras     # figuras de este README    (<5 s)
 
-# 6. Correr pruebas
-pytest
+# 6. Correr las pruebas
+pytest                    # 357, sin tocar la red
+pytest -m red             # 12 mas, de integracion: SEC, FRED y el dashboard
 
 # 7. Lanzar el dashboard
 streamlit run app/streamlit_app.py
 ```
 
+Los cuatro comandos son **idempotentes y deterministas**: dos ejecuciones sobre
+los mismos datos producen archivos idénticos bit a bit. Nada en `data/` se
+versiona; todo se regenera desde fuentes públicas y sin credenciales de pago.
+
 ---
 
 ## Resultados
 
-> 🚧 *Sección en construcción. Se completará al finalizar la fase de análisis.*
+**37.590 estimaciones diarias**, una por cada empresa y día de cotización de los
+cinco años. Ninguna se descartó: todas convergieron. El universo completo se
+estima en **2 minutos**.
 
-### Distancia al default por rating
-<!-- Insertar gráfico: boxplot de DD por categoría de rating -->
+### 1. El modelo ordena las empresas como las agencias
 
-### Estudio de evento: evolución de la PD antes de un evento de estrés
-<!-- Insertar gráfico: serie temporal de PD con la fecha del evento marcada -->
+![Distancia al default frente al escalón de calificación](docs/ordenamiento.svg)
 
-### Principales hallazgos
-- *Hallazgo 1 (pendiente)*
-- *Hallazgo 2 (pendiente)*
-- *Hallazgo 3 (pendiente)*
+La correlación de rangos entre la distancia al default y el escalón de
+calificación es **−0,851**. Es la validación básica: si el modelo no ordenara,
+lo demás sobraría.
+
+Y la separación es limpia, no solo correlacionada:
+
+| | Empresas | Distancia al default (mediana) |
+|---|---|---|
+| Grado de inversión | 25 | **9,28** |
+| Grado especulativo | 5 | **3,20** |
+
+**No hay solapamiento.** La peor empresa con grado de inversión (Delta, 4,75)
+está por encima de la mejor especulativa (Whirlpool, 3,58). Las cinco más
+cercanas al default son NCLH, VF, United Airlines, Bath & Body Works y
+Whirlpool; las cinco más lejanas, Coca-Cola, Procter & Gamble, Walmart, PepsiCo
+y Linde. Nadie dijo al modelo cuál es cuál: solo ve precios, acciones y deuda.
+
+Se usa la correlación de **Spearman** y no la de Pearson porque la escala de
+calificaciones es *ordinal*: la distancia entre AA y AA− no es la misma que
+entre BB y BB−, y tratarla como métrica sería un error de tipo.
+
+### 2. El grupo de estrés se deterioró mucho más
+
+![Trayectoria de cada grupo](docs/grupos.svg)
+
+Las seis empresas del grupo de estrés se eligieron **antes de calcular nada**,
+por haber sufrido rebajas de dos escalones o más durante el periodo. A lo largo
+de la ventana:
+
+| Grupo | Al principio | Al final | Variación |
+|---|---|---|---|
+| Base (24 empresas) | 11,03 | 7,31 | **−33,7 %** |
+| Estrés (6 empresas) | 10,12 | 4,60 | **−54,6 %** |
+
+Las dos caen —fueron cinco años de subidas de tipos—, pero el grupo que las
+agencias castigaron cae **un 60 % más**.
+
+### 3. La señal se deterioró antes que la agencia
+
+![El caso de Intel](docs/anticipacion.svg)
+
+De las cuatro rebajas que se pueden fechar con fuente primaria, **las cuatro**
+muestran un deterioro persistente del modelo *antes* de que la agencia actuara.
+La antelación mediana es de **227 días**, con un rango de 53 a 366.
+
+| Empresa | Rebaja | Señal del modelo | Antelación |
+|---|---|---|---|
+| Intel | agosto 2025 | 2024-08-01 | 365 días |
+| Stanley Black & Decker | 3T 2025 | 2025-04-03 | 89 días |
+| Whirlpool | 2T 2025 | 2025-02-07 | 53 días |
+| Whirlpool | febrero 2026 | 2025-01-31 | 366 días |
+
+El criterio de detección tiene tres partes, y las tres hacen falta:
+
+1. **Una referencia que excluya el año que se juzga.** La mediana y la
+   desviación salen de los años −2 a −1 respecto del evento, no del año
+   inmediatamente anterior, que es justamente el que se evalúa.
+2. **Un umbral en desviaciones típicas de la propia empresa.** Una distancia al
+   default de 3 es alarmante en Walmart y normal en una aerolínea.
+3. **Persistencia de veinte días.** Sin ella, con mil días por empresa siempre
+   habría algún susto que leer como anticipación.
+
+#### Cómo leer esto sin pasarse
+
+Con **cuatro eventos** el resultado es indicativo y no concluyente. Dos son de
+la misma empresa y corresponden a un único episodio de deterioro que produjo
+dos rebajas sucesivas, así que sus antelaciones no son observaciones
+independientes. Las fechas salen del **primer día** del periodo que cita cada
+informe anual —"agosto de 2025", "el tercer trimestre de 2025"—, de modo que la
+antelación medida es un **mínimo**. Y que la señal caiga antes de una rebaja
+**no demuestra causalidad**: es compatible con que el mercado anticipe y
+también con que mercado y agencia reaccionen a la misma noticia.
+
+### 4. El drift importa, y por eso se publican dos medidas
+
+La distancia al default con la deriva estimada mete dentro de la comparación el
+rendimiento bursátil de cada empresa. Pfizer cayó un **41 % desde su máximo**
+con la calificación intacta en A/A2: con deriva estimada su probabilidad de
+default se dispara por la caída, no por su deuda.
+
+Por eso se publican las dos medidas, y la comparación entre empresas usa la que
+sustituye la deriva por la tasa libre de riesgo. La diferencia entre ambas es
+en sí misma informativa.
 
 ### Dashboard
-<!-- Insertar captura del dashboard de Streamlit -->
+
+```bash
+streamlit run app/streamlit_app.py
+```
+
+Cinco vistas: el resumen con el ordenamiento, una empresa en detalle con sus
+reorganizaciones societarias y su rebaja marcadas, el estudio de anticipación,
+la comparación de grupos, y una vista de **calidad de los datos** con el
+diagnóstico, la cobertura y las limitaciones declaradas.
+
+El dashboard **no calcula nada**: lee lo que las tres fases dejaron en
+`data/procesado/`. Así arranca en un segundo en lugar de en dos minutos, y
+nadie puede obtener ahí un número que no esté también en los archivos que el
+repositorio sabe regenerar.
 
 ---
 
@@ -272,18 +389,101 @@ streamlit run app/streamlit_app.py
 
 - [x] Fase 0 — estructura del proyecto, entorno virtual y git
 - [x] Fase 1 — descarga de datos (30 empresas, distintos ratings)
-- [ ] Fase 2 — modelo Merton/KMV con tests
-- [ ] Fase 3 — análisis vs ratings y eventos de estrés
-- [ ] Fase 4 — dashboard Streamlit y README final
+- [x] Fase 2 — modelo Merton/KMV con tests
+- [x] Fase 3 — análisis vs ratings y eventos de estrés
+- [x] Fase 4 — dashboard Streamlit y README final
+
+**Las cuatro fases están terminadas.** 357 pruebas en la batería normal, más 12
+de integración que tocan la red y van marcadas `red`.
 
 ---
 
 ## Bitácora de desarrollo
 
-> Sección para retomar el proyecto en un computador nuevo. Se actualiza al
-> cerrar cada sesión de trabajo. Se reemplazará por un resumen corto en la fase 4.
+> Registro de cómo se construyó el proyecto, en orden inverso. Se conserva
+> entero a propósito: los defectos que aparecieron y cómo se encontraron dicen
+> más sobre la fiabilidad del resultado que el resultado mismo.
 
-### Estado actual (2026-12-01)
+### Sesión del 2026-12-29 — fases 2, 3 y 4 terminadas
+
+**El proyecto está completo.** Las cuatro fases cerradas, 357 pruebas en la
+batería normal y 12 más de integración marcadas `red`.
+
+#### Lo que se construyó
+
+| | |
+|---|---|
+| Fase 2 | `src/merton.py`: 37.590 estimaciones diarias, **ninguna descartada**, 30/30 empresas aptas, 2,02 minutos |
+| Fase 3 | `src/analysis.py`: ordenamiento, comparación de grupos y estudio de anticipación |
+| Fase 4 | `app/streamlit_app.py` con cinco vistas, y `src/figuras.py` para las figuras del README |
+
+Los criterios de éxito de la fase 2 se cumplen todos: residuo máximo de la
+verificación por sustitución **9,998e-11** frente a la tolerancia de 1e-10 en el
+100 % de las filas, **cero** infinitos y cero ausentes, **cero** violaciones del
+principio I en 37.590 filas, y dos ejecuciones idénticas bit a bit.
+
+#### La optimización que hizo falta
+
+La primera versión tardaba **8,4 minutos**, por encima del límite de 5 de
+SC-009. El camino caliente se recorre nueve millones de veces, y dos cambios lo
+bajaron a 2,02, un factor de cuatro:
+
+1. **`scipy.special.ndtr` en lugar de `scipy.stats.norm.cdf`.** Es la misma
+   función sin la envoltura de la distribución congelada, que domina el coste
+   con arrays pequeños. Se comprobó que coinciden **exactamente** en cien mil
+   puntos, diferencia máxima 0,0.
+2. **Versiones sin validar** de la ecuación de Merton y su derivada para el
+   bucle de Newton, que ahora valida una vez al entrar en lugar de en cada paso.
+
+#### Tres defectos propios, y quién los cazó
+
+- **El relleno por periodo se aplicaba también a las acciones**, mezclando el
+  conteo puntual de la portada con el promedio del periodo y produciendo saltos
+  del patrimonio de hasta el 8,9 % en Intel. Lo delató el propio aviso de cambio
+  de etiqueta, escrito para la deuda.
+- **El candidato `LongTermDebt − LongTermDebtNoncurrent` da deuda negativa en
+  McDonald's**, que etiqueta `LongTermDebt` con otro alcance. Lo paró la guardia
+  del principio I de `panel.py`, antes de escribir nada. El arreglo no fue tocar
+  el dato: un candidato derivado cuya identidad contable no se cumple **se
+  descarta**.
+- **`plotly.express` no admite una etiqueta `None`**, y el dashboard reventaba
+  al abrir la vista de grupos. Lo encontró la prueba con `AppTest`, que ejecuta
+  el script como lo haría un navegador. Es exactamente el fallo que habría
+  aparecido en una demostración.
+
+#### Decisiones de método tomadas en esta sesión
+
+- **Las reorganizaciones societarias se inventariaron con una señal citable**:
+  los 8-K con el ítem 2.01, que es literalmente *Completion of Acquisition or
+  Disposition of Assets*. Quince casos en diez empresas, cada uno clasificado
+  **leyendo el documento** y no por memoria. Se excluyeron dos candidatas: la
+  conversión de acciones de JUUL de Altria, que no cambia el perímetro
+  consolidado, y una enmienda de VF que repetía un hecho ya recogido. Apareció
+  un caso que nadie había previsto: **Pfizer separó Upjohn el 2020-11-16**,
+  dentro del calentamiento.
+- **Las figuras se escriben en SVG a mano**, sin `kaleido` ni `matplotlib`, para
+  no añadir una dependencia de varios megabytes que solo serviría para eso.
+  Requirió enmendar la constitución a **v1.2.0** para admitir `docs/`, con su
+  justificación escrita.
+- **La medida de comparación entre empresas es `DD_r`**, la que sustituye la
+  deriva estimada por la tasa libre de riesgo. Usar `DD` metería el rendimiento
+  bursátil dentro de una medida que se presenta como de riesgo de crédito.
+
+#### Lo que queda sin resolver, dicho claramente
+
+- La conclusión sobre anticipación descansa en **cuatro eventos**, dos de ellos
+  de la misma empresa y del mismo episodio de deterioro. Es indicativo, no
+  concluyente.
+- **McDonald's y Dollar General** siguen marcadas como no aptas: el 19,3 % y el
+  13,6 % de sus días se apoyan en una deuda de más de 430 días de antigüedad.
+  No es un artefacto del umbral; dejaron de publicar esa partida durante tramos
+  largos.
+- El proyecto **no valida contra precios de crédito**. Comparar la distancia al
+  default con *spreads* de bonos o CDS es la validación externa que falta.
+
+---
+
+### Estado al 2026-12-01
 
 ### Sesión del 2026-12-02 — fase 2 especificada, planificada y arrancada
 
@@ -752,10 +952,22 @@ Después, la **fase 2** ya tiene todo lo que necesita: el panel diario con `E`,
 
 ## Próximos pasos
 
-- [ ] Comparar la DD con *spreads* de bonos o CDS.
-- [ ] Implementar la versión simplificada "naïve" de Bharath & Shumway (2008) y comparar ambas.
-- [ ] Ampliar el universo a empresas *high yield*.
-- [ ] Agregar alertas automáticas cuando la PD supere un umbral.
+Lo que más mejoraría el resultado, por orden:
+
+- [ ] **Más eventos fechados.** La conclusión sobre anticipación descansa en
+      cuatro rebajas, dos de ellas de la misma empresa. Las fechas exactas de
+      las acciones de las agencias no están en los informes anuales con
+      precisión de día; conseguirlas multiplicaría la potencia del análisis.
+- [ ] **Resolver McDonald's y Dollar General.** El 19,3 % y el 13,6 % de sus
+      días se apoyan en una deuda de más de 430 días de antigüedad, porque
+      dejaron de publicar esa partida durante tramos largos. Hoy quedan
+      marcadas como no aptas en el informe de cobertura.
+- [ ] Comparar la DD con *spreads* de bonos o CDS, que es la validación
+      externa que falta.
+- [ ] Implementar la versión simplificada "naïve" de Bharath & Shumway (2008)
+      y comparar ambas.
+- [ ] Ampliar el universo a empresas *high yield*, donde el modelo estructural
+      tiene más que decir.
 
 ---
 
