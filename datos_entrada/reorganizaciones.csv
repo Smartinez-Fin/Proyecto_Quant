@@ -1,0 +1,16 @@
+ticker,fecha,tipo,descripcion,fuente_nivel,fuente_url,fecha_consulta
+PFE,2020-11-16,escision,Separacion del negocio Upjohn y su combinacion con Mylan para formar Viatris,regulador,https://www.sec.gov/Archives/edgar/data/78003/000119312520298356/d72492d8k.htm,2026-12-29
+VFC,2020-12-28,adquisicion_mayor,Adquisicion de Supreme Holdings por unos 2.100 millones de dolares,regulador,https://www.sec.gov/Archives/edgar/data/103379/000095010320024821/dp143166_8k.htm,2026-12-29
+BBWI,2021-08-02,escision,L Brands separa Victoria's Secret y pasa a ser Bath & Body Works,regulador,https://www.sec.gov/Archives/edgar/data/701985/000114036121026658/nt10026698x7_8k.htm,2026-12-29
+BAX,2021-12-13,adquisicion_mayor,Adquisicion de Hillrom por unos 10.500 millones de dolares,regulador,https://www.sec.gov/Archives/edgar/data/10456/000162828021024946/bax-20211209.htm,2026-12-29
+WHR,2022-10-31,adquisicion_mayor,Adquisicion del negocio InSinkErator a Emerson Electric,regulador,https://www.sec.gov/Archives/edgar/data/106640/000010664022000141/whr-20221031.htm,2026-12-29
+INTC,2022-11-22,venta_division,Venta de una participacion en la planta de Arizona a Brookfield mediante una empresa conjunta,regulador,https://www.sec.gov/Archives/edgar/data/50863/000119312522291100/d412415d8k.htm,2026-12-29
+BAX,2023-09-29,venta_division,Venta del negocio BioPharma Solutions,regulador,https://www.sec.gov/Archives/edgar/data/10456/000162828023033402/bax-20230929.htm,2026-12-29
+MMM,2024-04-01,escision,Separacion del negocio de salud mediante la distribucion del 80.1 por ciento de Solventum,regulador,https://www.sec.gov/Archives/edgar/data/66740/000006674024000044/mmm-20240401.htm,2026-12-29
+VFC,2024-10-01,venta_division,Venta de la marca Supreme a EssilorLuxottica por 1.500 millones de dolares,regulador,https://www.sec.gov/Archives/edgar/data/103379/000119312524230625/d867848d8k.htm,2026-12-29
+BAX,2025-01-31,venta_division,Venta del negocio de cuidado renal Vantive,regulador,https://www.sec.gov/Archives/edgar/data/10456/000162828025003388/bax-20250131.htm,2026-12-29
+INTC,2025-03-27,venta_division,Segundo cierre de la venta del negocio NAND a SK hynix,regulador,https://www.sec.gov/Archives/edgar/data/50863/000005086325000060/intc-20250327.htm,2026-12-29
+INTC,2025-09-12,venta_division,Venta del 51 por ciento de Altera a Silver Lake,regulador,https://www.sec.gov/Archives/edgar/data/50863/000005086325000153/intc-20250912.htm,2026-12-29
+LOW,2025-10-09,adquisicion_mayor,Adquisicion de Foundation Building Materials,regulador,https://www.sec.gov/Archives/edgar/data/60667/000006066725000199/low-20251009.htm,2026-12-29
+FDX,2026-06-01,escision,Separacion de FedEx Freight mediante la distribucion del 80.1 por ciento de sus acciones,regulador,https://www.sec.gov/Archives/edgar/data/1048911/000110465926068519/tm2616055d1_8k.htm,2026-12-29
+HON,2026-06-25,escision,Separacion del negocio de Aerospace Technologies,regulador,https://www.sec.gov/Archives/edgar/data/773840/000077384026000084/hon-20260625.htm,2026-12-29
