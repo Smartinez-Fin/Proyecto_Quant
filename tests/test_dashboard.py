@@ -5,8 +5,9 @@ delante de quien venia a ver los resultados. `AppTest` ejecuta el script como lo
 haria un navegador, de modo que una excepcion en cualquier vista se detecta
 aqui y no en la demostracion.
 
-Van marcadas `red` porque necesitan los datos generados: la bateria normal debe
-pasar en un repositorio recien clonado, donde `data/` no existe.
+Van marcadas `datos`, no `red`: no salen a internet, pero necesitan que la
+tuberia haya corrido antes. La bateria normal debe pasar en un repositorio
+recien clonado, donde `data/` no existe.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ def test_el_modulo_del_dashboard_se_importa_sin_ejecutar_nada() -> None:
     assert hasattr(modulo, "cargar")
 
 
-@pytest.mark.red
+@pytest.mark.datos
 @pytest.mark.parametrize("vista", VISTAS)
 def test_cada_vista_se_dibuja_sin_errores(vista: str) -> None:
     """Ninguna vista puede lanzar una excepcion al abrirla."""
@@ -60,7 +61,7 @@ def test_cada_vista_se_dibuja_sin_errores(vista: str) -> None:
     assert not app.exception, f"la vista {vista!r} fallo: {app.exception}"
 
 
-@pytest.mark.red
+@pytest.mark.datos
 def test_el_resumen_muestra_las_treinta_empresas() -> None:
     """La cifra de portada tiene que salir de los datos, no estar escrita."""
     if not hay_datos():
@@ -76,7 +77,7 @@ def test_el_resumen_muestra_las_treinta_empresas() -> None:
     assert "30" in valores, f"metricas encontradas: {valores}"
 
 
-@pytest.mark.red
+@pytest.mark.datos
 def test_se_puede_cambiar_de_empresa() -> None:
     """La vista de detalle responde al selector."""
     if not hay_datos():

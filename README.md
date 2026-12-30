@@ -201,7 +201,7 @@ Proyecto_Quant/
 │   └── figuras.py          #   Figuras del README en SVG, sin dependencias
 ├── app/
 │   └── streamlit_app.py    # Dashboard de cinco vistas (fase 4)
-├── tests/                  # 357 pruebas, más 12 de integración marcadas `red`
+├── tests/                  # 357 pruebas, más 5 marcadas `red` y 7 `datos`
 ├── docs/                   # Figuras del README, generadas
 ├── datos_entrada/          # Universo, ratings, eventos y reorganizaciones
 │                           #   — recopilación manual, SÍ versionada
@@ -249,8 +249,9 @@ python -m src.analysis    # modelo frente a agencias  (<5 s)
 python -m src.figuras     # figuras de este README    (<5 s)
 
 # 6. Correr las pruebas
-pytest                    # 357, sin tocar la red
-pytest -m red             # 12 mas, de integracion: SEC, FRED y el dashboard
+pytest                    # 357, sin red y sin datos generados
+pytest -m red             # 5 de integracion: SEC, FRED, yfinance, EDGAR
+pytest -m datos           # 7 del dashboard; exigen la tuberia ya corrida
 
 # 7. Lanzar el dashboard
 streamlit run app/streamlit_app.py
@@ -393,8 +394,9 @@ repositorio sabe regenerar.
 - [x] Fase 3 — análisis vs ratings y eventos de estrés
 - [x] Fase 4 — dashboard Streamlit y README final
 
-**Las cuatro fases están terminadas.** 357 pruebas en la batería normal, más 12
-de integración que tocan la red y van marcadas `red`.
+**Las cuatro fases están terminadas.** 357 pruebas en la batería normal, más 5
+de integración que tocan la red (`red`) y 7 del dashboard que exigen los datos
+ya generados (`datos`).
 
 ---
 
@@ -403,6 +405,32 @@ de integración que tocan la red y van marcadas `red`.
 > Registro de cómo se construyó el proyecto, en orden inverso. Se conserva
 > entero a propósito: los defectos que aparecieron y cómo se encontraron dicen
 > más sobre la fiabilidad del resultado que el resultado mismo.
+
+### Sesión del 2026-12-29 (tarde) — dos arreglos al abrir el dashboard
+
+Al levantar el dashboard por primera vez desde el final del proyecto salieron
+dos cosas, cada una en su propia rama.
+
+**`use_container_width` estaba obsoleto.** Streamlit avisaba de que lo retira
+después del 31-12-2025, fecha ya pasada: el dashboard seguía dibujándose solo
+por cortesía de la versión instalada. Las ocho llamadas pasan a
+`width="stretch"`.
+
+**La marca de las pruebas del dashboard era engañosa.** Iban marcadas `red`,
+que en este repositorio significa «sale a internet», cuando lo que de verdad
+necesitan es que la tubería haya corrido: leen `data/procesado/`, que no se
+versiona. Dos motivos distintos escondidos bajo la misma etiqueta. Ahora hay
+una marca `datos` aparte, y el reparto queda legible desde `pytest.ini`:
+
+| Selección | Pruebas | Qué necesita |
+|---|---|---|
+| `pytest` | 357 | nada: repositorio recién clonado, sin conexión |
+| `pytest -m red` | 5 | internet — SEC, FRED, yfinance, EDGAR |
+| `pytest -m datos` | 7 | la tubería ya ejecutada |
+
+Importa porque son justo las siete que en su día encontraron el fallo de la
+etiqueta `None` en plotly, y quedaban fuera de la batería normal por un motivo
+que la etiqueta no dejaba ver.
 
 ### Sesión del 2026-12-29 — fases 2, 3 y 4 terminadas
 
