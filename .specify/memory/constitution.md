@@ -109,8 +109,10 @@ unidades que pase inadvertido.
   en módulos auxiliares de una sola responsabilidad situados directamente en
   `src/`, **sin subpaquetes anidados**. El resto del árbol: `notebooks/`
   (exploración), `app/` (dashboard), `tests/` (pytest), `datos_entrada/`
-  (recopilación manual, versionada) y `data/` (datos descargados, sin
-  versionar).
+  (recopilación manual, versionada), `data/` (datos descargados, sin
+  versionar) y `docs/` (figuras del README, **generadas** por
+  `python -m src.figuras` y versionadas porque GitHub tiene que poder
+  mostrarlas sin ejecutar nada).
 
   Añadir un módulo auxiliar en `src/` NO requiere enmienda. Crear un subpaquete
   anidado o una carpeta nueva de primer nivel SÍ la requiere.
@@ -152,6 +154,16 @@ aprobación explícita del autor del proyecto (único responsable), y la
 actualización de la versión y de la fecha de última modificación en el mismo
 cambio.
 
+**Enmienda 1.2.0 (2026-12-29).** Se añade `docs/` al árbol permitido, para
+las figuras del README. Justificación: el README es la cara del proyecto y
+necesita gráficos, y GitHub solo los muestra si están versionados como
+archivos. Las figuras **no son datos**: se generan con `python -m src.figuras`
+a partir de lo que ya hay en `data/procesado/`, así que no introducen una
+fuente de verdad nueva ni un dato que no se pueda regenerar. Se eligió SVG
+escrito a mano, sin `kaleido` ni `matplotlib`, para no añadir una dependencia
+de varios megabytes que solo serviría para esto. Es una ampliación de la
+estructura, no un cambio de principio, de ahí el salto MINOR.
+
 **Versionado semántico:**
 
 - **MAJOR:** eliminar o redefinir un principio de forma incompatible con lo
@@ -166,4 +178,4 @@ look-ahead bias). Toda desviación DEBE corregirse o justificarse por escrito en
 el README antes de dar la fase por terminada. La complejidad añadida DEBE
 justificarse: a igualdad de resultado, se prefiere la solución más simple.
 
-**Version**: 1.1.0 | **Ratified**: 2026-11-25 | **Last Amended**: 2026-11-28
+**Version**: 1.2.0 | **Ratified**: 2026-11-25 | **Last Amended**: 2026-12-29

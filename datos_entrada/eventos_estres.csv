@@ -1,1 +1,5 @@
 ticker,fecha,descripcion,fuente_url,fecha_consulta
+WHR,2025-04-01,Moody's baja la deuda senior no garantizada a Ba1 en el segundo trimestre de 2025 segun narra el 10-K; se fecha el primer dia del periodo citado,https://www.sec.gov/Archives/edgar/data/106640/000010664026000009/whr-20251231.htm,2026-12-29
+SWK,2025-07-01,S&P baja la deuda senior no garantizada de A- a BBB+ en el tercer trimestre de 2025 segun narra el 10-K; se fecha el primer dia del periodo citado,https://www.sec.gov/Archives/edgar/data/93556/000009355626000009/swk-20260103.htm,2026-12-29
+INTC,2025-08-01,Una agencia principal baja la calificacion corporativa de BBB+ a BBB en agosto de 2025 segun narra el 10-K; se fecha el primer dia del mes citado,https://www.sec.gov/Archives/edgar/data/50863/000005086326000011/intc-20251227.htm,2026-12-29
+WHR,2026-02-01,Moody's baja la deuda senior no garantizada a Ba2 en febrero de 2026 segun narra el 10-K; se fecha el primer dia del mes citado,https://www.sec.gov/Archives/edgar/data/106640/000010664026000009/whr-20251231.htm,2026-12-29

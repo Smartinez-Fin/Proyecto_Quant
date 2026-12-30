@@ -44,14 +44,15 @@ src/
 notebooks/      # exploración y validación
 app/            # dashboard Streamlit
 tests/          # pytest
-datos_entrada/  # universo, ratings y eventos — recopilación manual, SÍ versionada
+docs/           # figuras del README, generadas con `python -m src.figuras`
+datos_entrada/  # universo, ratings, eventos y reorganizaciones — manual, versionado
 data/           # datos crudos y procesados — NO se sube a git
 ```
 
 Cada fase expone un único módulo público (`data.py`, `merton.py`, `analysis.py`)
 que puede apoyarse en módulos auxiliares dentro de `src/`. Añadir un auxiliar no
 requiere enmendar la constitución; crear un subpaquete anidado o una carpeta de
-primer nivel, sí (constitución v1.1.0).
+primer nivel, sí (constitución v1.2.0, que ya admite `docs/`).
 
 ## Reglas
 - **Sin look-ahead bias**: un balance solo se usa a partir de su fecha de
@@ -67,16 +68,34 @@ primer nivel, sí (constitución v1.1.0).
   se actualiza mediante pull request en GitHub. Los nombres de rama van sin
   espacios ni acentos (git no los admite), en minúsculas y con guiones.
 
-## Fases
-0. Estructura del proyecto, entorno virtual y git.
-1. Descarga de datos de 30 empresas del S&P 500 con distintos ratings.
-2. Modelo Merton/KMV con tests.
-3. Análisis vs ratings y eventos de estrés.
-4. Dashboard Streamlit y README final.
+## Fases — **todas terminadas (2026-12-29)**
+0. ✅ Estructura del proyecto, entorno virtual y git.
+1. ✅ Descarga de datos de 30 empresas del S&P 500 con distintos ratings.
+2. ✅ Modelo Merton/KMV con tests.
+3. ✅ Análisis vs ratings y eventos de estrés.
+4. ✅ Dashboard Streamlit y README final.
+
+El proyecto está completo: 357 pruebas en la batería normal y 12 de integración
+marcadas `red`. Lo que queda abierto está en «Próximos pasos» del README.
 
 ## Comandos
 - Activar entorno: `.\.venv\Scripts\Activate.ps1`
 - Instalar dependencias: `pip install -r requirements.txt`
-- Tests: `pytest`
-- Descargar datos: `python -m src.data`
+- Tests: `pytest` (357) · integración: `pytest -m red` (12, tocan la red)
+- Tubería completa, en orden:
+  - `python -m src.data` — descarga y panel diario (~5 min)
+  - `python -m src.merton` — distancia y probabilidad de default (~2 min)
+  - `python -m src.analysis` — modelo frente a agencias (<5 s)
+  - `python -m src.figuras` — figuras del README (<5 s)
 - Dashboard: `streamlit run app/streamlit_app.py`
+
+## Decisiones que conviene no deshacer sin leer antes
+- `formulas.py` usa `scipy.special.ndtr` y **no** `scipy.stats.norm.cdf`: son
+  idénticas, y la segunda cuadruplica el tiempo de la tubería.
+- `config.CONCEPTOS_CON_RELLENO` limita a la deuda el relleno de etiquetas por
+  periodo. En las acciones mezclaría un conteo puntual con un promedio.
+- `config.CONCEPTOS_NO_NEGATIVOS` descarta un candidato derivado cuya identidad
+  contable no se cumple, en lugar de dejar pasar el valor imposible.
+- La aptitud por obsolescencia se mide **contando días**, no con el máximo: el
+  máximo es una medida de peor caso y descartaba una empresa por 5 días de
+  1.253.

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="480" viewBox="0 0 860 480" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<rect width="860" height="480" rx="8" fill="#FFFFFF"/>
+<text x="72" y="26" font-size="16" font-weight="600" fill="#1F2328">El grupo de estres se deterioro mucho mas que el resto</text>
+<text x="72" y="44" font-size="12" fill="#6E7781">Distancia al default mediana de cada grupo, por trimestre</text>
+<line x1="72" y1="424.0" x2="836" y2="424.0" stroke="#E3E6EA" stroke-width="1"/>
+<text x="62" y="428.0" font-size="11" text-anchor="end" fill="#6E7781">0</text>
+<line x1="72" y1="311.4" x2="836" y2="311.4" stroke="#E3E6EA" stroke-width="1"/>
+<text x="62" y="315.4" font-size="11" text-anchor="end" fill="#6E7781">4</text>
+<line x1="72" y1="198.8" x2="836" y2="198.8" stroke="#E3E6EA" stroke-width="1"/>
+<text x="62" y="202.8" font-size="11" text-anchor="end" fill="#6E7781">8</text>
+<line x1="72" y1="86.2" x2="836" y2="86.2" stroke="#E3E6EA" stroke-width="1"/>
+<text x="62" y="90.2" font-size="11" text-anchor="end" fill="#6E7781">12</text>
+<text x="454.0" y="468" font-size="12" text-anchor="middle" fill="#6E7781">Trimestre</text>
+<text transform="translate(18,245.0) rotate(-90)" font-size="12" text-anchor="middle" fill="#6E7781">Distancia al default</text>
+<text x="72.0" y="442" font-size="10" text-anchor="middle" fill="#6E7781">2021Q4</text>
+<text x="224.8" y="442" font-size="10" text-anchor="middle" fill="#6E7781">2022Q4</text>
+<text x="377.6" y="442" font-size="10" text-anchor="middle" fill="#6E7781">2023Q4</text>
+<text x="530.4" y="442" font-size="10" text-anchor="middle" fill="#6E7781">2024Q4</text>
+<text x="683.2" y="442" font-size="10" text-anchor="middle" fill="#6E7781">2025Q4</text>
+<text x="836.0" y="442" font-size="10" text-anchor="middle" fill="#6E7781">2026Q4</text>
+<polyline points="72.0,113.5 110.2,120.5 148.4,138.5 186.6,180.6 224.8,182.6 263.0,181.9 301.2,170.3 339.4,135.0 377.6,139.7 415.8,98.5 454.0,110.8 492.2,133.8 530.4,140.1 568.6,157.1 606.8,196.2 645.0,183.9 683.2,202.4 721.4,200.1 759.6,191.8 797.8,206.6 836.0,218.1" fill="none" stroke="#4C78A8" stroke-width="2.4" stroke-linejoin="round"/>
+<text x="830.0" y="208.1" font-size="12" font-weight="600" text-anchor="end" fill="#4C78A8">base</text>
+<polyline points="72.0,139.2 110.2,155.9 148.4,197.6 186.6,245.5 224.8,282.1 263.0,288.0 301.2,289.3 339.4,273.8 377.6,262.0 415.8,251.0 454.0,265.6 492.2,276.9 530.4,306.9 568.6,300.7 606.8,329.7 645.0,313.8 683.2,307.3 721.4,304.5 759.6,284.0 797.8,287.4 836.0,294.6" fill="none" stroke="#E45756" stroke-width="2.4" stroke-linejoin="round"/>
+<text x="830.0" y="284.6" font-size="12" font-weight="600" text-anchor="end" fill="#E45756">estres</text>
+</svg>

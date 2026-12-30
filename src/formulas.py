@@ -22,7 +22,7 @@ es un error de programación, no un dato: quien tiene el contexto es
 from __future__ import annotations
 
 import numpy as np
-from scipy.stats import norm
+from scipy.special import ndtr
 
 from src import config
 
@@ -90,6 +90,54 @@ def _como_entrada(resultado: np.ndarray, *entradas: FloatArray) -> FloatArray:
 # --------------------------------------------------------------------------
 
 
+def _d1_d2_crudo(
+    valor_activos: np.ndarray,
+    punto_default: np.ndarray,
+    tasa: np.ndarray,
+    sigma_activos: np.ndarray,
+    horizonte: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """`_d1_d2` sin validar las entradas, para el bucle de inversion.
+
+    `resolver_valor_activos` valida una vez al entrar y despues itera. Volver a
+    comprobar la finitud y el signo de los arrays en cada paso de Newton
+    multiplicaba por tres el coste del camino caliente, que se recorre nueve
+    millones de veces en una ejecucion completa.
+    """
+    desviacion = sigma_activos * np.sqrt(horizonte)
+    d1 = (
+        np.log(valor_activos / punto_default)
+        + (tasa + 0.5 * sigma_activos**2) * horizonte
+    ) / desviacion
+    return d1, d1 - desviacion
+
+
+def _patrimonio_crudo(
+    valor_activos: np.ndarray,
+    punto_default: np.ndarray,
+    tasa: np.ndarray,
+    sigma_activos: np.ndarray,
+    horizonte: float,
+) -> np.ndarray:
+    """Patrimonio de Merton sin validar. Ver `patrimonio_merton`."""
+    d1, d2 = _d1_d2_crudo(valor_activos, punto_default, tasa, sigma_activos, horizonte)
+    return valor_activos * ndtr(d1) - punto_default * np.exp(
+        -tasa * horizonte
+    ) * ndtr(d2)
+
+
+def _delta_crudo(
+    valor_activos: np.ndarray,
+    punto_default: np.ndarray,
+    tasa: np.ndarray,
+    sigma_activos: np.ndarray,
+    horizonte: float,
+) -> np.ndarray:
+    """Derivada del patrimonio sin validar. Ver `delta_merton`."""
+    d1, _ = _d1_d2_crudo(valor_activos, punto_default, tasa, sigma_activos, horizonte)
+    return ndtr(d1)
+
+
 def _d1_d2(
     valor_activos: np.ndarray,
     punto_default: np.ndarray,
@@ -148,7 +196,7 @@ def patrimonio_merton(
     _validar_sigma(s)
 
     d1, d2 = _d1_d2(v, d, r, s, horizonte)
-    resultado = v * norm.cdf(d1) - d * np.exp(-r * horizonte) * norm.cdf(d2)
+    resultado = v * ndtr(d1) - d * np.exp(-r * horizonte) * ndtr(d2)
     return _como_entrada(
         resultado, valor_activos, punto_default, tasa, sigma_activos
     )
@@ -176,7 +224,7 @@ def delta_merton(
 
     d1, _ = _d1_d2(v, d, r, s, horizonte)
     return _como_entrada(
-        norm.cdf(d1), valor_activos, punto_default, tasa, sigma_activos
+        ndtr(d1), valor_activos, punto_default, tasa, sigma_activos
     )
 
 
@@ -270,8 +318,8 @@ def resolver_valor_activos(
     valor = 0.5 * (bajo + alto)
 
     for _ in range(iteraciones_maximas):
-        modelo = patrimonio_merton(valor, d, r, s, horizonte)
-        residuo = np.asarray(modelo, dtype=float) - e
+        modelo = _patrimonio_crudo(valor, d, r, s, horizonte)
+        residuo = modelo - e
         relativo = np.abs(residuo) / e
         if np.all(relativo < tolerancia):
             return valor, relativo
@@ -282,17 +330,15 @@ def resolver_valor_activos(
         alto = np.where(residuo > 0.0, valor, alto)
         bajo = np.where(residuo <= 0.0, valor, bajo)
 
-        derivada = np.asarray(
-            delta_merton(valor, d, r, s, horizonte), dtype=float
-        )
+        derivada = _delta_crudo(valor, d, r, s, horizonte)
         with np.errstate(divide="ignore", invalid="ignore"):
             candidato = np.where(derivada > 0.0, valor - residuo / derivada, np.nan)
 
         usable = np.isfinite(candidato) & (candidato > bajo) & (candidato < alto)
         valor = np.where(usable, candidato, 0.5 * (bajo + alto))
 
-    modelo = patrimonio_merton(valor, d, r, s, horizonte)
-    relativo = np.abs(np.asarray(modelo, dtype=float) - e) / e
+    modelo = _patrimonio_crudo(valor, d, r, s, horizonte)
+    relativo = np.abs(modelo - e) / e
     return valor, relativo
 
 
@@ -363,7 +409,7 @@ def probabilidad_default(distancia: FloatArray) -> FloatArray:
     dd = np.asarray(distancia, dtype=float)
     if not np.all(np.isfinite(dd)):
         raise ValueError("la distancia al default tiene valores no finitos")
-    return _como_entrada(norm.cdf(-dd), distancia)
+    return _como_entrada(ndtr(-dd), distancia)
 
 
 # --------------------------------------------------------------------------
