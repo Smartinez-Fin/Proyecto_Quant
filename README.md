@@ -435,7 +435,8 @@ que la etiqueta no dejaba ver.
 ### Sesión del 2026-12-29 — fases 2, 3 y 4 terminadas
 
 **El proyecto está completo.** Las cuatro fases cerradas, 357 pruebas en la
-batería normal y 12 más de integración marcadas `red`.
+batería normal y 12 más excluidas por defecto (entonces todas bajo la marca
+`red`; hoy repartidas entre `red` y `datos`).
 
 #### Lo que se construyó
 
