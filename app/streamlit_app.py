@@ -153,7 +153,7 @@ def pagina_resumen(d: dict) -> None:
         annotation_text="grado especulativo →",
         annotation_position="top right",
     )
-    st.plotly_chart(figura, use_container_width=True)
+    st.plotly_chart(figura, width="stretch")
 
     rho = orden["DD_r_mediana"].rank().corr(orden["escalon"].rank())
     st.markdown(
@@ -244,7 +244,7 @@ def pagina_empresa(d: dict) -> None:
         showlegend=False,
         margin=dict(t=30),
     )
-    st.plotly_chart(figura, use_container_width=True)
+    st.plotly_chart(figura, width="stretch")
 
     cols = st.columns(4)
     cols[0].metric(f"{medida} mediana", f"{suya[medida].median():.2f}")
@@ -273,7 +273,7 @@ def pagina_empresa(d: dict) -> None:
                 )
 
     with st.expander("Ver los datos"):
-        st.dataframe(suya, use_container_width=True, hide_index=True)
+        st.dataframe(suya, width="stretch", hide_index=True)
 
 
 def pagina_eventos(d: dict) -> None:
@@ -306,7 +306,7 @@ def pagina_eventos(d: dict) -> None:
                 "descripcion",
             ]
         ],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -344,7 +344,7 @@ def pagina_grupos(d: dict) -> None:
         },
         height=480,
     )
-    st.plotly_chart(figura, use_container_width=True)
+    st.plotly_chart(figura, width="stretch")
 
     pivote = grupos.pivot(index="trimestre", columns="grupo", values="DD_r_mediana")
     cols = st.columns(2)
@@ -379,7 +379,7 @@ def pagina_calidad(d: dict) -> None:
     diag = d["diagnostico"]
     if not diag.empty:
         st.subheader("Diagnóstico por empresa")
-        st.dataframe(diag, use_container_width=True, hide_index=True)
+        st.dataframe(diag, width="stretch", hide_index=True)
 
     cobertura = d["cobertura"]
     if not cobertura.empty:
@@ -399,7 +399,7 @@ def pagina_calidad(d: dict) -> None:
                     if c in cobertura.columns
                 ]
             ],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -412,7 +412,7 @@ def pagina_calidad(d: dict) -> None:
             "mezcla dos negocios distintos. No tiene arreglo con datos: se "
             "declara. Todas salen de un 8-K con el ítem 2.01."
         )
-        st.dataframe(reorg, use_container_width=True, hide_index=True)
+        st.dataframe(reorg, width="stretch", hide_index=True)
 
     st.subheader("Limitaciones del modelo")
     st.markdown(
