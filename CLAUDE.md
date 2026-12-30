@@ -75,13 +75,14 @@ primer nivel, sí (constitución v1.2.0, que ya admite `docs/`).
 3. ✅ Análisis vs ratings y eventos de estrés.
 4. ✅ Dashboard Streamlit y README final.
 
-El proyecto está completo: 357 pruebas en la batería normal y 12 de integración
-marcadas `red`. Lo que queda abierto está en «Próximos pasos» del README.
+El proyecto está completo: 357 pruebas en la batería normal, 5 de integración
+marcadas `red` y 7 del dashboard marcadas `datos`. Lo que queda abierto está en «Próximos pasos» del README.
 
 ## Comandos
 - Activar entorno: `.\.venv\Scripts\Activate.ps1`
 - Instalar dependencias: `pip install -r requirements.txt`
-- Tests: `pytest` (357) · integración: `pytest -m red` (12, tocan la red)
+- Tests: `pytest` (357) · `pytest -m red` (5, tocan la red) · `pytest -m datos`
+  (7, el dashboard; exigen la tubería ya corrida)
 - Tubería completa, en orden:
   - `python -m src.data` — descarga y panel diario (~5 min)
   - `python -m src.merton` — distancia y probabilidad de default (~2 min)
